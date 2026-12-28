@@ -24,21 +24,22 @@ function pCartao() {
   const ms = Array.from({ length: 9 }, (_, i) => C.add(ab, i - 6)).filter(x => x <= ab || x >= S.P.ini), F = ms.map(x => fatura(x)), mx = Math.max(...F.map(x => x.total), pv.prev), h = v => Math.max(0, v) / mx * 74;
   troca($('#fat'), `<div class="cab"><h2>${dois ? 'Faturas' : 'Fatura'} de ${nm(m)}</h2><small>${eAb ? `aberta, compras até ${dBR(pv.ult || HOJE)}` : fut ? 'ainda não começou' : 'fechada'}</small></div><div class="gr">${num('ft', f.total)}</div><div class="cols">${F.map(x => `<button data-a="fat" data-v="${x.m}" aria-pressed="${x.m === m}" aria-label="Fatura de ${nma(x.m)}: ${R(x.total)}" class="${x.m > ab ? 'fut' : ''}"><span>${mil(x.total)}</span>${x.m === ab && prev ? `<i class="pv" style="height:${h(pv.prev - x.total)}%"></i>` : ''}<i style="height:${h(x.total)}%"></i>${nm(x.m).slice(0, 3)}</button>`).join('')}</div><small>Em mil reais.${prev ? ` Tracejado: previsão, no ritmo de ${R0(pv.ritmo)} por dia.` : ''}</small>`);
   $('#feita').hidden = f.semDetalhe || !f.total; troca($('#feita'), `<div class="cab"><h2>Do que é feita</h2></div>` + [['nova', 'Compras novas'], ['antigas', 'Parcelas de compras antigas'], ['assin', 'Assinaturas']].map(([k, n]) => medida('fe' + k, n, `${R(f[k])} <small>${Math.round(f[k] / f.total * 100)}%</small>`, f[k] / f.total * 100)).join(''));
-  const pc = {}; f.l.forEach(x => pc[x.cat] = (pc[x.cat] || 0) + x.v); if (U.fc && !pc[U.fc]) U.fc = '';
-  $('#ccat').hidden = !f.l.length; troca($('#ccat'), `<div class="cab"><h2>Por categoria</h2><small>toque para filtrar</small></div>` + rosca('cc', Object.entries(pc).map(([k, v]) => [k, C.CATS[k], v, corDe(k)]), 'fcat', U.fc));
+  const pc = {}; porTipo(f.l).forEach(x => pc[x.cat] = (pc[x.cat] || 0) + x.v); if (U.fc && !pc[U.fc]) U.fc = '';
+  $('#ccat').hidden = !f.l.length; troca($('#ccat'), `<div class="cab"><h2>Por categoria</h2><small>toque para filtrar</small></div>` + abas('pp', [['', 'Tudo', f.l], ['p', 'Parcelas', f.l.filter(eParc)], ['c', 'Sem parcela', f.l.filter(x => !eParc(x))]].map(([k, n, l]) => [k, `${n} ${R0(C.soma(l, x => x.v))}`]), U.pp) + (rosca('cc', Object.entries(pc).map(([k, v]) => [k, C.CATS[k], v, corDe(k)]), 'fcat', U.fc) || '<p class="mut">Nada nesta fatura.</p>'));
   pMarca(f); pQuem(f); pMudou(f); pPeq(f); pCompras(f);
 }
 const medida = (k, nome, val, pct, cor = 'ouro') => `<div class="me"><span>${nome}</span><b>${val}</b><span class="fio"><i data-k="${k}" style="width:${Math.max(0, Math.min(100, pct))}%;background:var(--${cor})"></i></span></div>`;
 
 // ---------- compras e parcelas ----------
 const eParc = l => !!l.p || l.n > 1;
+const porTipo = l => U.pp ? l.filter(x => eParc(x) === (U.pp === 'p')) : l;
 // a parcela 7/10 aparece com a data da fatura; aqui volta para o mês da compra
 const quandoFoi = l => { const i = +(l.p || '1').split('/')[0]; return i > 1 ? C.add(l.data.slice(0, 7), 1 - i) + '-00' : l.data; };
 function pCompras(f) {
-  const el = $('#comp'); el.hidden = !f.l.length; if (el.hidden) return; const l = f.l.filter(x => !U.fc || x.cat === U.fc), o = U.ord;
+  const el = $('#comp'); el.hidden = !f.l.length; if (el.hidden) return; const l = porTipo(f.l).filter(x => !U.fc || x.cat === U.fc), o = U.ord;
   const poe = x => [...x].sort((a, b) => o === 'v' ? b.v - a.v : (o === 'd' ? -1 : 1) * quandoFoi(a).localeCompare(quandoFoi(b)));
   const bloco = (k, nome, x) => { const ab = U.ab.has('co' + k), v = ab ? x : x.slice(0, 6); return `<div class="blc"><h3>${nome}</h3><small>${x.length ? `${x.length}, somando ${R(C.soma(x, y => y.v))}` : 'nenhuma'}</small></div><ul class="lista">${v.map(y => itemGasto(y, 1)).join('')}</ul>${x.length > 6 ? `<button class="lk" data-a="abre" data-v="co${k}">${ab ? 'Mostrar menos' : `Ver todas as ${x.length}`}</button>` : ''}`; };
-  el.innerHTML = `<div class="cab"><h2>${U.fc ? C.CATS[U.fc] : 'Compras e parcelas'}</h2>${U.fc ? '<button class="lk" data-a="fcat" data-v="">Ver tudo</button>' : ''}</div>${abas('ord', [['v', 'Maiores'], ['d', 'Recentes'], ['a', 'Antigas']], o)}` + bloco('c', 'Compras', poe(l.filter(x => !eParc(x)))) + bloco('p', 'Parcelas', poe(l.filter(eParc)));
+  el.innerHTML = `<div class="cab"><h2>${U.fc ? C.CATS[U.fc] : 'Compras e parcelas'}</h2>${U.fc ? '<button class="lk" data-a="fcat" data-v="">Ver tudo</button>' : ''}</div>${abas('ord', [['v', 'Maiores'], ['d', 'Recentes'], ['a', 'Antigas']], o)}` + (U.pp === 'p' ? '' : bloco('c', 'Compras', poe(l.filter(x => !eParc(x))))) + (U.pp === 'c' ? '' : bloco('p', 'Parcelas', poe(l.filter(eParc))));
 }
 
 // ---------- de quem e por quê ----------
@@ -98,7 +99,7 @@ function pPosso() {
 
 const AC_CARTAO = {
   fat(b) { U.fat = b.dataset.v; U.pulaM = 0; U.pm = ''; U.fc = ''; pCartao(); $(`[data-a=fat][data-v="${U.fat}"]`)?.focus({ preventScroll: true }); },
-  cc(b) { U.cc = b.dataset.v; U.fc = U.pm = ''; U.pulaM = 0; pintaAba(); }, fcat(b) { U.fc = U.fc === b.dataset.v ? '' : b.dataset.v; pCartao(); }, ord(b) { U.ord = b.dataset.v; pCartao(); }, pmes(b) { U.pm = b.dataset.v; pCartao(); }, pord(b) { U.po = b.dataset.v; pCartao(); },
+  cc(b) { U.cc = b.dataset.v; U.fc = U.pm = ''; U.pulaM = 0; pintaAba(); }, fcat(b) { U.fc = U.fc === b.dataset.v ? '' : b.dataset.v; pCartao(); }, ord(b) { U.ord = b.dataset.v; pCartao(); }, pp(b) { U.pp = b.dataset.v; pCartao(); }, pmes(b) { U.pm = b.dataset.v; pCartao(); }, pord(b) { U.po = b.dataset.v; pCartao(); },
   pulam() { U.pulaM = (U.pulaM || 0) + 1; pCartao(); }, umaum(b) { U.um.add(b.dataset.v); pCartao(); },
   marca(b) {
     U.mk[b.dataset.c] = b.dataset.v; const { k, quem, pq } = U.mk, f = fatura(U.fat || aberta()); if (!quem || !pq) return pMarca(f);
