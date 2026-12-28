@@ -1,5 +1,5 @@
 // Rede primeiro (até 2,5 s), cache como reserva: abre sem internet. Mude CACHE a cada versão.
-const CACHE = 'reconstrucao-1.3.0';
+const CACHE = 'reconstrucao-1.3.1';
 const ARQUIVOS = ['./', './index.html', './manifest.json', './css/estilo.css', './fontes/figtree-latin-wght-normal.woff2', './icones/icone-192.png', './icones/icone-512.png', ...['conta', 'base', 'cofre', 'nuvem', 'elo', 'banco', 'cartao', 'diag', 'cats', 'entrada', 'app', 'inicio'].map(x => `./js/${x}.js`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 // o endereço é dividido com outros apps: só apaga caches deste
