@@ -47,7 +47,7 @@ let fila = Promise.resolve(); const canal = 'BroadcastChannel' in self ? new Bro
 function guardarCofre({ em = new Date().toISOString(), nuvem = true } = {}) {
   COFRE.em = em; const { chave, cfg } = COFRE, texto = JSON.stringify(S);
   const p = fila.then(async () => { await bdPoe('cofre', { app: 'reconstrucao', v: 1, cfg, em, dados: await cifra(texto, chave) }); canal?.postMessage(em); });
-  fila = p.catch(e => { console.error(e); toast('Não consegui gravar neste aparelho. Libere espaço e tente de novo.'); }); if (nuvem) agendarNuvem(); return p;
+  fila = p.catch(e => { console.error(e); toast('Não consegui gravar neste aparelho. Libere espaço e tente de novo.'); }); if (nuvem) agendarNuvem(); publicaResumo(); return p;
 }
 // outra aba gravou: esta relê, para não gravar por cima com dados velhos
 if (canal) canal.onmessage = async () => { const c = await bdLe('cofre'); if (!c || !COFRE.chave || c.em === COFRE.em) return; if (c.cfg.id !== COFRE.cfg.id) return location.reload(); S = await decifra(c.dados); COFRE.em = c.em; COFRE.cfg = c.cfg; desfaz = null; C.usar(S.cats, S.troca); tudo(); };

@@ -6,7 +6,7 @@ class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
 srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start(); U=f'http://localhost:{srv.server_port}/'
 DADOS=open(sys.argv[1]).read() if len(sys.argv)>1 else subprocess.check_output(['node','testes/exemplo.js'],text=True)
-SENHA='Teste#12345'; drive={'arq':None,'puts':0}; erros=[]; visto=[]
+SENHA='Teste#12345'; drive={'arq':None,'puts':0,'res':None}; erros=[]; visto=[]
 def ok(n,c,x=''): print(('  ok  ' if c else ' FALHA ')+n,'' if c else str(x)[:300]); c or erros.append(n)
 GSI="window.google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'tk',expires_in:3600,scope:o.scope})})}}}"
 TX=[{'id':'a','conta':'nk','data':'2027-01-15','descricao':'Supermercado Teste','valor':77.7,'tipo':'DEBIT','categoria':''},{'id':'b','conta':'nk','data':'2027-01-08','descricao':'Supermercado Teste','valor':123.45,'tipo':'DEBIT','categoria':''}]
@@ -18,8 +18,13 @@ def rota(r):
     cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'}
     if q.method=='OPTIONS': return r.fulfill(status=204,headers=cors)
     if 'googleapis.com/upload' in u:
-        t=q.post_data; drive['puts']+=1; drive['arq']=t if q.method=='PATCH' else t.split('\r\n\r\n')[2].split('\r\n--')[0]; return r.fulfill(json={'id':'f'},headers=cors)
+        t=q.post_data; corpo=t if q.method=='PATCH' else t.split('\r\n\r\n')[2].split('\r\n--')[0]
+        if '/files/r?' in u or 'reconstrucao-resumo.json' in t: drive['res']=corpo
+        else: drive['puts']+=1; drive['arq']=corpo
+        return r.fulfill(json={'id':'f'},headers=cors)
     if 'alt=media' in u: return r.fulfill(body=drive['arq'],content_type='application/json',headers=cors)
+    if 'drive/v3/files' in u and 'resumo' in u: return r.fulfill(json={'files':[{'id':'r'}] if drive['res'] else []},headers=cors)
+    if '/files/r' in u and q.method=='DELETE': drive['res']=None; return r.fulfill(status=204,headers=cors)
     if 'drive/v3/files' in u: return r.fulfill(json={'files':[{'id':'f'}] if drive['arq'] else []},headers=cors)
     if '/pluggy/contas' in u: return r.fulfill(json={'itens':[{'banco':'MeuPluggy','status':'UPDATED','atualizadoEm':'2027-01-20T05:00:00Z','contas':[{'id':'nk','tipo':'CREDIT','nome':'croma'}]}]},headers=cors)
     if '/pluggy/transacoes' in u: return r.fulfill(json={'transacoes':TX},headers=cors)
@@ -46,8 +51,13 @@ with sync_playwright() as p:
     for a in 'diagnostico gastos horizonte dividas guardado simular categorias dados cartao'.split():
         g.evaluate("a=>location.hash=a",a); g.wait_for_timeout(250); ok('aba '+a,len(tx(g,'#h1'))>5 and g.evaluate('document.documentElement.scrollWidth<=innerWidth'))
     g.reload(); g.wait_for_selector('#fat'); ok('mesmo dia: não pede senha de novo',True)
+    # descrição: grava ao sair do campo, aparece na lista, vale na busca e segue nas parcelas
+    g.evaluate("location.hash='cartao'"); g.wait_for_timeout(200); g.evaluate("(U.cc='nubank',U.fat='2027-01',pCartao())"); g.wait_for_selector('#mk-desc'); k0=g.get_attribute('#mk-desc','data-k0'); g.fill('#mk-desc','Presente <b>da</b> tia'); g.click('[data-a=marca][data-c=quem][data-v=eu]'); g.wait_for_timeout(200); ok('descrição fica ao marcar',g.input_value('#mk-desc')=='Presente <b>da</b> tia' and g.evaluate("S.lanc.some(l=>l.desc&&l.nome)")); g.click('[data-a=marca][data-c=pq][data-v=imp]'); g.wait_for_timeout(600); ok('aparece na lista, sem virar código','Presente <b>da</b> tia' in g.inner_text('#comp')); g.screenshot(path='/tmp/r-desc.png',full_page=True)
+    ok('busca pela descrição',g.evaluate("(U.busca='tia',(n=>(U.busca='',n))(filtra(S.lanc).length))")>=1); g.evaluate('(U.cc="todos",U.fat="")'); grav(g)
+    # ligação com o Depois da Queda
+    g.evaluate("location.hash='dados'"); g.wait_for_selector('[data-a=eloliga]'); g.click('[data-a=eloliga]'); g.wait_for_timeout(1500); res=g.evaluate("(async()=>{const e=await bdLe('resumo');return JSON.stringify([e,await decifra(e,await importaChave(deB64(S.elo))),codigoElo()])})()"); env,claro,cod=json.loads(res); ok('resumo cifrado com chave própria','fatura' not in json.dumps(env) and claro['fatura']['total']==g.evaluate("C.cartao(S.P,S.lanc,aberta(),HOJE,'todos').total") and cod.startswith('REC-') and len(claro['med'])==6)
     # sincronizar
-    g.evaluate("location.hash='dados'"); g.wait_for_selector('[data-a=ligar]'); g.click('[data-a=ligar]'); espera(g,"NUVEM.estado==='ok'"); g.wait_for_timeout(200); ok('subiu ao Drive',drive['arq'] and not any(n in drive['arq'] for n in nomes if len(n)>4)); g.screenshot(path='/tmp/r-dados.png',full_page=True)
+    g.evaluate("location.hash='dados'"); g.wait_for_selector('[data-a=ligar]'); g.click('[data-a=ligar]'); espera(g,"NUVEM.estado==='ok'"); g.wait_for_timeout(200); espera(g,"lsLe('reconstrucao.resumo')"); ok('resumo no Drive, cifrado',drive['res'] and 'fatura' not in drive['res']); open('/tmp/elo.json','w').write(json.dumps({'cod':cod,'env':drive['res']})); ok('subiu ao Drive',drive['arq'] and not any(n in drive['arq'] for n in nomes if len(n)>4)); g.screenshot(path='/tmp/r-dados.png',full_page=True)
     c2,h=aparelho(1200,800); h.click('[data-a=doDrive]'); h.wait_for_selector('#p-s'); h.fill('#p-s','Errada#12345'); h.click('.bt'); espera(h,"document.querySelector('#ef').textContent"); ok('senha errada','incorreta' in tx(h,'#ef')); h.fill('#p-s',SENHA); h.click('.bt'); h.wait_for_selector('#fat'); ok('segundo aparelho com os mesmos dados',g.evaluate('C.igual(S,S)') and h.evaluate('S.lanc.length')==g.evaluate('S.lanc.length'))
     # os dois mexem ao mesmo tempo
     espera(h,"NUVEM.estado==='ok'"); i0,i1=[l['id'] for l in json.loads(DADOS)['lanc'][:2]]
@@ -63,6 +73,9 @@ with sync_playwright() as p:
     # Google expirado avisa; outro cofre não é atropelado
     espera(g,"NUVEM.estado==='ok'"); g.evaluate("localStorage.removeItem('sync.token')"); g.evaluate('sincronizar()'); g.wait_for_selector('#aviso',state='visible'); g.click('#aviso'); espera(g,"NUVEM.estado==='ok'"); ok('reconecta pelo aviso',not g.is_visible('#aviso'))
     c3,k=aparelho(); k.fill('#p-d',DADOS); k.click('[data-f=colar] button'); k.fill('#p-a',SENHA); k.fill('#p-b',SENHA); k.click('.bt'); k.check('#p-ok'); k.click('.porta .bt'); k.wait_for_selector('#fat'); n=drive['puts']; k.evaluate("location.hash='dados'"); k.wait_for_selector('[data-a=ligar]'); k.click('[data-a=ligar]'); espera(k,"NUVEM.estado==='outro'"); k.wait_for_timeout(200); ok('outro cofre no Drive: pergunta antes',drive['puts']==n and k.is_visible('[data-a=usardrive]'))
+    # + Gasto vindo do Depois da Queda
+    g.goto(U+'#novo'); g.wait_for_selector('#g-v'); ok('abre direto no gasto',g.evaluate('location.hash')=='#gastos'); g.click('[data-a=fechar]')
+    g.evaluate("location.hash='dados'"); g.wait_for_selector('[data-a=elofim]'); g.click('[data-a=elofim]'); g.click('#dlg .bt'); g.wait_for_timeout(500); ok('desligar apaga o resumo',drive['res'] is None and g.evaluate("bdLe('resumo')") is None)
     # sem internet
     k.evaluate('navigator.serviceWorker.ready'); k.wait_for_timeout(600); k.evaluate('fila'); c3.unroute_all(); srv.shutdown(); srv.server_close(); k.goto(U); k.wait_for_selector('nav',state='visible',timeout=15000); ok('abre sem internet',True)
     b.close()

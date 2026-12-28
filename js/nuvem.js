@@ -11,13 +11,14 @@ async function pedeToken() { // precisa nascer de um toque: o navegador bloqueia
     callback: r => { if (r.error) return ruim(new Error(r.error_description || r.error)); lsPoe('sync.token', JSON.stringify({ valor: r.access_token, expira: Date.now() + (+r.expires_in || 3600) * 1000, escopos: r.scope || '' })); ok(r.access_token); } }).requestAccessToken({ prompt: '' }));
 }
 async function api(t, url, o = {}) { const r = await fetch('https://www.googleapis.com/' + url, { ...o, headers: { Authorization: 'Bearer ' + t, ...o.headers } }); if (r.status === 401 || r.status === 403) throw new SemAcesso('O acesso ao Google expirou.'); if (!r.ok) throw new Error('O Google Drive respondeu ' + r.status + '.'); return r; }
+const achaNuvem = async (t, nome) => (await (await api(t, `drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime desc&fields=files(id)&q=${encodeURIComponent(`name='${nome}'`)}`)).json()).files?.[0]?.id;
 async function baixaNuvem(t) {
-  const { files } = await (await api(t, `drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime desc&fields=files(id)&q=${encodeURIComponent(`name='${ARQUIVO}'`)}`)).json(); if (!files?.length) return null;
-  const env = await (await api(t, `drive/v3/files/${files[0].id}?alt=media`)).json(); if (!env?.cfg?.id || !env.dados?.ct) throw new Error('O arquivo no Drive não é deste app.'); return { id: files[0].id, env };
+  const id = await achaNuvem(t, ARQUIVO); if (!id) return null;
+  const env = await (await api(t, `drive/v3/files/${id}?alt=media`)).json(); if (!env?.cfg?.id || !env.dados?.ct) throw new Error('O arquivo no Drive não é deste app.'); return { id, env };
 }
-async function sobeNuvem(t, id, env) {
+async function sobeNuvem(t, id, env, nome = ARQUIVO) {
   const corpo = JSON.stringify(env); if (id) return api(t, `upload/drive/v3/files/${id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: corpo });
-  const b = 'rec' + Date.now(); return api(t, 'upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: ARQUIVO, parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${corpo}\r\n--${b}--` });
+  const b = 'rec' + Date.now(); return api(t, 'upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: nome, parents: ['appDataFolder'] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${corpo}\r\n--${b}--` });
 }
 const diz = (estado, msg = '') => { NUVEM.estado = estado; NUVEM.msg = msg; const a = $('#aviso'); a.hidden = !NUVEM.ligada || !['reconectar', 'erro', 'outro'].includes(estado); a.textContent = estado === 'reconectar' ? 'Sincronização parada. Toque para reconectar ao Google.' : 'Sincronização com problema. Toque para ver.'; if (S && U.aba === 'dados') pNuvem(); };
 
@@ -40,7 +41,7 @@ function sincronizar({ toque = false, trocar = false } = {}) {
         if (cfgNova || !C.igual(novo, S)) { S = novo; desfaz = null; C.usar(S.cats, S.troca); guardarCofre({ em: COFRE.em > nu.env.em ? COFRE.em : nu.env.em, nuvem: false }); if (!dlg.open) tudo(); }
       }
       const foto = JSON.stringify(S); // o que mudar durante o envio entra na próxima vez
-      if (subir) await sobeNuvem(t, nu?.id, await envelope()); await bdPoe('base', await cifra(foto));
+      if (subir) await sobeNuvem(t, nu?.id, await envelope()); await bdPoe('base', await cifra(foto)); await sobeResumo(t);
       lsPoe('reconstrucao.sinc', new Date().toISOString()); diz('ok', '');
     } catch (e) { if (e instanceof SemAcesso) { lsPoe('sync.token', null); diz('reconectar', e.message); } else diz(navigator.onLine ? 'erro' : 'offline', e.message); }
   })().finally(() => rodando = null);

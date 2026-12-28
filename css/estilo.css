@@ -69,3 +69,4 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:righ
 /* porta e aviso */
 .fora nav,.fora .mais,.fora #aviso{display:none}body.fora{padding:0}.porta{width:min(440px,100%);margin:6vh auto 0;display:grid;gap:12px}.porta form{display:grid;gap:12px}.porta section{display:grid;gap:10px}.porta .lk{justify-self:start}.marca{color:var(--ouro);font-weight:600}.rec{font:600 17px/1.7 ui-monospace,monospace;letter-spacing:.04em;overflow-wrap:anywhere;border:1px dashed var(--ouro);border-radius:8px;padding:12px}.bt:disabled{opacity:.6}
 #aviso{display:block;width:100%;background:#2a2015;color:var(--ouro);text-align:center;padding:4px 14px;border-bottom:1px solid #6b5a38}
+.lista em{display:block;font-style:normal;color:var(--ouro);font-size:13px}

@@ -55,7 +55,7 @@ const AC_CATS = {
 };
 
 // ---------- Dados: de onde vêm os números e o que a pessoa mudou no plano ----------
-const tDados = () => `${cabeca()}<div class="gd"><div><section id="fontes" class="alvo"></section><section id="mexido"></section></div><div><section id="nuvem"></section><section id="cofre"></section></div></div>`;
+const tDados = () => `${cabeca()}<div class="gd"><div><section id="fontes" class="alvo"></section><section id="mexido"></section></div><div><section id="nuvem"></section><section id="elo"></section><section id="cofre"></section></div></div>`;
 function mudancas() {
   const B = C.planoOriginal(S), P = S.P, o = [], nome = k => k.startsWith('teto.') ? `Teto de ${(C.CATS[k.slice(5)] || 'categoria excluída').toLowerCase()}` : { renda: 'Salário', bolsa: 'Bolsa', casa: 'Contas da casa', lavinia: (P.par || 'Gastos') + ' na outra cidade', pos: 'Pós', futebol: 'Futebol', assin: 'Assinaturas' }[k] || k, tem = (l, x) => l.some(y => JSON.stringify(y) === JSON.stringify(x));
   P.aj.filter(a => !tem(B.aj, a)).forEach(a => o.push([nome(a.k), `${a.so ? 'só em' : 'a partir de'} ${nma(a.m)}`, R(a.v)]));
@@ -66,7 +66,7 @@ function mudancas() {
 }
 function pDados() {
   const { o, dif } = mudancas(), ult = m => S.lanc.filter(l => l.meio === m).reduce((x, l) => l.data > x ? l.data : x, ''), ln = (n, s, v) => `<div class="lin"><span class="t"><span>${n}<br><small>${s}</small></span><b>${v}</b></span></div>`;
-  pNuvem(); pCofre(); fala('De onde vêm os números.', 'O que o app já conhece, até que dia, e o que você mudou no plano.');
+  pNuvem(); pElo(); pCofre(); fala('De onde vêm os números.', 'O que o app já conhece, até que dia, e o que você mudou no plano.');
   $('#fontes').innerHTML = `<div class="cab"><h2>Até quando cada fonte está em dia</h2></div>` + ln('Cartão Nubank', 'banco e faturas em CSV', dBR(S.P.visto?.nubank || ult('nubank') || HOJE)) + ln('Cartão Mercado Pago', 'banco', dBR(S.P.visto?.mp || ult('mp') || HOJE)) + ln('Pix e débito', 'banco e extratos em CSV', dBR(S.P.visto?.nubank || ult('pix') || HOJE)) + ln('Saldos guardados', 'informados em Guardado', dBR(S.P.caixas.map(c => c.saldos.at(-1).data).sort().pop() || S.P.base)) + `<div class="acoes"><button class="bt" data-a="buscar">${BANCO.ocupado ? 'Buscando…' : 'Buscar no banco agora'}</button><button class="bt2" data-a="importar">Importar CSV do Nubank</button></div><small>${esc(BANCO.msg)}</small>`;
   $('#mexido').innerHTML = `<div class="cab"><h2>O que você mudou no plano</h2>${dif ? `<b>${dif > 0 ? '+' : '−'} ${R(Math.abs(dif))}</b>` : ''}</div>` + (o.map(x => ln(...x)).join('') || '<p class="mut">Nada: o plano está como foi aprovado.</p>') + (dif ? `<p class="mut" style="margin-top:8px">O valor no alto é a diferença em dezembro de 2027.</p>` : '') + (o.length ? `<div class="acoes"><button class="bt2" data-a="zera">Voltar o plano ao original</button><small>Marcações, categorias e lançamentos ficam.</small></div>` : '');
 }

@@ -3,7 +3,9 @@ const E = { dados: null, rec: '', env: null };
 const tela = (tit, sub, html) => { document.body.classList.add('fora'); $('#tela').innerHTML = `<div class="porta"><p class="marca">Reconstrução</p><h1>${tit}</h1><p class="mut">${sub}</p>${html}<p class="ef" id="ef" role="alert"></p></div>`; $('#tela input:not([type=checkbox])')?.focus(); };
 const senhaCampo = (id, l, auto) => `<label class="c">${l}<input id="${id}" type="password" autocomplete="${auto}"></label>`;
 const formu = (id, corpo, bt) => `<form data-f="${id}">${corpo}<button class="bt">${bt}</button></form>`;
-function entrar() { document.body.classList.remove('fora'); C.usar(S.cats, S.troca); abrir(location.hash.slice(1)); iniciarNuvem(); buscar(false); }
+function entrar() { document.body.classList.remove('fora'); C.usar(S.cats, S.troca); location.hash === '#novo' ? pedidoNovo() : abrir(location.hash.slice(1)); publicaResumo(); iniciarNuvem(); buscar(false); }
+// o + Gasto do Depois da Queda abre aqui, já no formulário
+function pedidoNovo() { history.replaceState(null, '', '#gastos'); abrir('gastos'); AC.gasto(); }
 async function porta() {
   E.env = await bdLe('cofre');
   if (E.env) return tela('Digite sua senha.', 'O app fica aberto até a meia-noite.', formu('abrir', senhaCampo('p-s', 'Senha', 'current-password'), 'Abrir') + '<button class="lk" data-a="esqueci">Esqueci a senha</button>');

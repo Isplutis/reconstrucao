@@ -138,7 +138,7 @@ const Conta = (() => {
     for (const n of novos) {
       if (ids.has(n.id)) continue;
       const irma = n.p && out.find(l => l.p && l.meio === n.meio && compra(l) === compra(n));
-      if (irma) for (const k of ['quem', 'pq']) if (irma[k]) n[k] = irma[k]; // a parcela nova herda a marca da compra
+      if (irma) for (const k of ['quem', 'pq', 'desc']) if (irma[k]) n[k] = irma[k]; // a parcela nova herda a marca da compra
       const par = !n.tipo && out.find(l => l.man && (l.n > 1 ? Math.round(l.v / l.n) : l.v) === n.v && Math.abs(new Date(l.data) - new Date(n.data)) <= 3 * 864e5);
       ids.add(n.id);
       if (par) { par.id = n.id; par.data = n.data; par.v = n.v; if (n.p) par.p = n.p; delete par.n; delete par.man; casou++; } else { out.push(n); entrou++; }
