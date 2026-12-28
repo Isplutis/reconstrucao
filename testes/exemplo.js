@@ -1,0 +1,10 @@
+// Dados inventados para os testes. Nenhum número daqui é de verdade.
+const C = require('../js/conta.js');
+const g = (id, data, nome, v, meio, e = {}) => ({ id, data, nome, v, meio, ...C.classificar(nome), ...e });
+const P = { par: 'Bia', base: '2026-12-25', ini: '2027-01', fim: '2027-12', certoAte: '2027-03', rola: ['2027-01'], val: { renda: 500000, bolsa: 0, casa: 150000, lavinia: 0, pos: 10000, futebol: 0, assin: 5000 },
+  tetos: { mercado: 80000, padaria: 5000, transporte: 20000, comer: 15000, lojas: 10000, outros: 5000 }, aj: [{ k: 'teto.mercado', m: '2027-01', so: true, v: 60000 }], avulsos: [{ id: 'a1', nome: 'Imposto', m: '2027-02', v: 20000 }],
+  dividas: [{ id: 'seguradora', nome: 'Empréstimo', v: 30000, de: '2027-01', ate: '2027-06' }], parc: [{ nome: 'Fogão', v: 10000, cartao: 'nubank', de: '2027-02', ate: '2027-05', k: 2, n: 6 }], faturas: { 'nubank|2027-01': 90000, 'mp|2027-01': 5000 }, hist: {}, limites: { nubank: 500000, mp: 200000 }, limPeq: 20000, limPeqMp: 5000, semParcela: '2027-01',
+  caixas: [{ id: 'nu', nome: 'Caixinha', banco: 'Nubank', saldos: [{ data: '2026-12-25', v: 700000 }] }], apto: { v: null, parcela: 50000 }, contas: [{ nome: 'Luz', v: 12000, dia: 10, casa: 1 }, { nome: 'Internet', v: 9000, dia: 5, casa: 1 }], metas: [{ id: 'm1', nome: 'Reserva', v: 1500000 }] };
+module.exports = () => JSON.parse(JSON.stringify({ v: 3, P, orig: P, cats: C.CATPAD, troca: {}, regras: {}, pagos: {}, cfg: { eu: 'ana testadora', casa: 'bia testadora', fixas: [['escola ficticia', 'Escola']] },
+  lanc: [g('1', '2026-12-05', 'Supermercado Teste', 40000, 'nubank'), g('2', '2026-12-10', '99', 1500, 'nubank'), g('3', '2026-12-12', 'Padaria Teste', 900, 'nubank'), g('4', '2026-12-01', 'Fogão', 10000, 'nubank', { p: '2/6', tipo: 'parcela', cat: 'lojas', rev: undefined }), g('5', '2027-01-08', 'Supermercado Teste', 12345, 'nubank', { man: true }), g('6', '2026-12-20', 'Loja Misteriosa', 5000, 'mp'), g('7', '2026-12-18', 'Loja Misteriosa', 7000, 'pix')] }));
+if (require.main === module) console.log(JSON.stringify(module.exports()));

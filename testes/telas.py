@@ -1,0 +1,69 @@
+# python3 testes/telas.py: abre o app de verdade no Chrome, com Google Drive, banco e dados inventados.
+import json, subprocess, http.server, threading, os, sys, functools
+from playwright.sync_api import sync_playwright
+R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(R)
+class H(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*a): pass
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),H); threading.Thread(target=srv.serve_forever,daemon=True).start(); U=f'http://localhost:{srv.server_port}/'
+DADOS=open(sys.argv[1]).read() if len(sys.argv)>1 else subprocess.check_output(['node','testes/exemplo.js'],text=True)
+SENHA='Teste#12345'; drive={'arq':None,'puts':0}; erros=[]; visto=[]
+def ok(n,c,x=''): print(('  ok  ' if c else ' FALHA ')+n,'' if c else str(x)[:300]); c or erros.append(n)
+GSI="window.google={accounts:{oauth2:{initTokenClient:o=>({requestAccessToken:()=>o.callback({access_token:'tk',expires_in:3600,scope:o.scope})})}}}"
+TX=[{'id':'a','conta':'nk','data':'2027-01-15','descricao':'Supermercado Teste','valor':77.7,'tipo':'DEBIT','categoria':''},{'id':'b','conta':'nk','data':'2027-01-08','descricao':'Supermercado Teste','valor':123.45,'tipo':'DEBIT','categoria':''}]
+def rota(r):
+    q=r.request; u=q.url
+    if u.startswith(U): return r.continue_()
+    visto.append((u,q.post_data or ''))
+    if 'gsi/client' in u: return r.fulfill(body=GSI,content_type='text/javascript')
+    cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'}
+    if q.method=='OPTIONS': return r.fulfill(status=204,headers=cors)
+    if 'googleapis.com/upload' in u:
+        t=q.post_data; drive['puts']+=1; drive['arq']=t if q.method=='PATCH' else t.split('\r\n\r\n')[2].split('\r\n--')[0]; return r.fulfill(json={'id':'f'},headers=cors)
+    if 'alt=media' in u: return r.fulfill(body=drive['arq'],content_type='application/json',headers=cors)
+    if 'drive/v3/files' in u: return r.fulfill(json={'files':[{'id':'f'}] if drive['arq'] else []},headers=cors)
+    if '/pluggy/contas' in u: return r.fulfill(json={'itens':[{'banco':'MeuPluggy','status':'UPDATED','atualizadoEm':'2027-01-20T05:00:00Z','contas':[{'id':'nk','tipo':'CREDIT','nome':'croma'}]}]},headers=cors)
+    if '/pluggy/transacoes' in u: return r.fulfill(json={'transacoes':TX},headers=cors)
+    r.abort()
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path=os.environ.get('CHROME','/usr/bin/google-chrome'))
+    def aparelho(w=412,h=880):
+        c=b.new_context(viewport={'width':w,'height':h}); c.route('**/*',rota); pg=c.new_page(); pg.clock.set_fixed_time('2027-01-20T12:00:00Z'); pg.on('pageerror',lambda e:erros.append(str(e))); pg.on('console',lambda m:m.type=='error' and 'Failed to load' not in m.text and erros.append(m.text)); pg.goto(U); pg.wait_for_selector('.porta'); return c,pg
+    tx=lambda g,s: g.inner_text(s).replace('\xa0',' ')
+    grav=lambda g: g.evaluate('fila')
+    def espera(g,js): # wait_for_function usa eval, que a política de segurança da página bloqueia
+        for _ in range(100):
+            if g.evaluate('()=>!!('+js+')'): return
+            g.wait_for_timeout(80)
+        raise SystemExit('demorou: '+js+' '+str(g.evaluate('()=>[NUVEM.estado,NUVEM.msg,BANCO.msg]'))+str(erros))
+    c1,g=aparelho()
+    g.screenshot(path='/tmp/r-porta.png'); ok('menu escondido antes da senha',not g.is_visible('nav'))
+    g.fill('#p-d','{"x":1}'); g.click('[data-f=colar] button'); ok('recusa dados errados','Faltam partes' in tx(g,'#ef'))
+    g.fill('#p-d',DADOS); g.click('[data-f=colar] button'); g.wait_for_selector('#p-b'); g.fill('#p-a','fraca'); g.fill('#p-b','fraca'); g.click('.bt'); ok('recusa senha fraca','10 caracteres' in tx(g,'#ef'))
+    g.fill('#p-a',SENHA); g.fill('#p-b',SENHA); g.click('.bt'); g.wait_for_selector('#p-rec'); rec=tx(g,'#p-rec'); g.screenshot(path='/tmp/r-rec.png'); ok('chave de recuperação',len(rec)==39); g.click('.porta .bt'); ok('exige guardar','Guarde a chave' in tx(g,'#ef')); g.check('#p-ok'); g.click('.porta .bt'); g.wait_for_selector('#fat')
+    ok('abre no cartão','deve' in tx(g,'#h1') or 'fatura' in tx(g,'#h1'),tx(g,'#h1')); g.screenshot(path='/tmp/r-cartao.png')
+    cru=g.evaluate("bdLe('cofre').then(JSON.stringify)"); nomes=[l['nome'] for l in json.loads(DADOS)['lanc'][:5]]; ok('gravado cifrado',not any(n in cru for n in nomes if len(n)>4) and 'renda' not in cru)
+    # todas as abas
+    for a in 'diagnostico gastos horizonte dividas guardado simular categorias dados cartao'.split():
+        g.evaluate("a=>location.hash=a",a); g.wait_for_timeout(250); ok('aba '+a,len(tx(g,'#h1'))>5 and g.evaluate('document.documentElement.scrollWidth<=innerWidth'))
+    g.reload(); g.wait_for_selector('#fat'); ok('mesmo dia: não pede senha de novo',True)
+    # sincronizar
+    g.evaluate("location.hash='dados'"); g.wait_for_selector('[data-a=ligar]'); g.click('[data-a=ligar]'); espera(g,"NUVEM.estado==='ok'"); g.wait_for_timeout(200); ok('subiu ao Drive',drive['arq'] and not any(n in drive['arq'] for n in nomes if len(n)>4)); g.screenshot(path='/tmp/r-dados.png',full_page=True)
+    c2,h=aparelho(1200,800); h.click('[data-a=doDrive]'); h.wait_for_selector('#p-s'); h.fill('#p-s','Errada#12345'); h.click('.bt'); espera(h,"document.querySelector('#ef').textContent"); ok('senha errada','incorreta' in tx(h,'#ef')); h.fill('#p-s',SENHA); h.click('.bt'); h.wait_for_selector('#fat'); ok('segundo aparelho com os mesmos dados',g.evaluate('C.igual(S,S)') and h.evaluate('S.lanc.length')==g.evaluate('S.lanc.length'))
+    # os dois mexem ao mesmo tempo
+    espera(h,"NUVEM.estado==='ok'"); i0,i1=[l['id'] for l in json.loads(DADOS)['lanc'][:2]]
+    g.evaluate("i=>muda(()=>S.lanc.find(l=>l.id===i).quem='lav')",i0); h.evaluate("i=>muda(()=>S.lanc.find(l=>l.id===i).pq='imp')",i1)
+    for x in (g,h,g,h): x.evaluate('sincronizar()'); espera(x,"NUVEM.estado==='ok'")
+    q="([a,b])=>[S.lanc.find(l=>l.id===a).quem,S.lanc.find(l=>l.id===b).pq]"; ok('as duas mudanças ficam nos dois',g.evaluate(q,[i0,i1])==['lav','imp']==h.evaluate(q,[i0,i1])); n=drive['puts']; g.evaluate('sincronizar()'); g.wait_for_timeout(200); ok('sem novidade, não envia',drive['puts']==n)
+    # banco
+    g.evaluate("location.hash='dados'"); g.wait_for_timeout(200); n0=g.evaluate('S.lanc.length'); g.click('[data-a=buscar]'); g.fill('#sv-u','https://banco.teste'); g.fill('#sv-k','chave-de-teste-123'); g.click('#dlg .bt'); espera(g,"BANCO.ocupado===false&&S.bancoEm"); novos=g.evaluate('S.lanc.length')-n0
+    esperado=1 if len(sys.argv)<2 else 2; ok(f'banco: entraram {novos}',novos==esperado); g.click('[data-a=buscar]'); g.wait_for_timeout(400); ok('buscar de novo não repete',g.evaluate('S.lanc.length')-n0==novos); g.evaluate('grava()'); grav(g); ok('chave do servidor não vai para o Drive','chave-de-teste' not in drive['arq'] and 'chave-de-teste' not in g.evaluate("bdLe('servidor').then(JSON.stringify)"))
+    # trocar senha e recuperar
+    g.clock.set_fixed_time('2027-01-20T12:05:00Z'); g.click('[data-a=novasenha]'); g.fill('#n-a',SENHA); g.fill('#n-b','Outra#98765'); g.click('#dlg .bt'); espera(g,"!document.querySelector('#dlg').open"); g.evaluate('sincronizar()'); espera(g,"NUVEM.estado==='ok'"); h.evaluate('sincronizar()'); h.wait_for_timeout(500); h.evaluate("location.hash='dados'"); h.wait_for_timeout(200); h.click('[data-a=trancar]'); h.wait_for_selector('#p-s'); h.fill('#p-s','Outra#98765'); h.click('.bt'); h.wait_for_selector('nav',state='visible'); ok('senha nova vale no outro aparelho',True)
+    g.click('[data-a=trancar]'); g.wait_for_selector('#p-s'); g.click('[data-a=esqueci]'); g.fill('#p-r',rec.lower()); g.fill('#p-a','Terceira#111'); g.click('.bt'); g.wait_for_selector('nav',state='visible'); ok('entra com a chave de recuperação',g.evaluate('S.lanc.length')>0)
+    # Google expirado avisa; outro cofre não é atropelado
+    espera(g,"NUVEM.estado==='ok'"); g.evaluate("localStorage.removeItem('sync.token')"); g.evaluate('sincronizar()'); g.wait_for_selector('#aviso',state='visible'); g.click('#aviso'); espera(g,"NUVEM.estado==='ok'"); ok('reconecta pelo aviso',not g.is_visible('#aviso'))
+    c3,k=aparelho(); k.fill('#p-d',DADOS); k.click('[data-f=colar] button'); k.fill('#p-a',SENHA); k.fill('#p-b',SENHA); k.click('.bt'); k.check('#p-ok'); k.click('.porta .bt'); k.wait_for_selector('#fat'); n=drive['puts']; k.evaluate("location.hash='dados'"); k.wait_for_selector('[data-a=ligar]'); k.click('[data-a=ligar]'); espera(k,"NUVEM.estado==='outro'"); k.wait_for_timeout(200); ok('outro cofre no Drive: pergunta antes',drive['puts']==n and k.is_visible('[data-a=usardrive]'))
+    # sem internet
+    k.evaluate('navigator.serviceWorker.ready'); k.wait_for_timeout(600); k.evaluate('fila'); c3.unroute_all(); srv.shutdown(); srv.server_close(); k.goto(U); k.wait_for_selector('nav',state='visible',timeout=15000); ok('abre sem internet',True)
+    b.close()
+print('erros:',erros or 'nenhum'); sys.exit(bool(erros))
