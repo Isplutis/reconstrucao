@@ -1,7 +1,6 @@
 // Área do cartão: a fatura escolhida (U.fat) comanda a tela inteira. Usa as peças de app.js.
-const NL = 'Não me lembro', QUEM = { eu: 'Eu', get lav() { return S.P.par || 'Outra pessoa'; }, nos: 'Os dois', nl: NL };
 const tCartao = () => `${cabeca()}<div id="ccs"></div><div class="gd"><section id="fat" class="alvo"></section><section id="feita"></section>
-  <div><section id="marca"></section><section id="comp"></section></div><div><section id="ccat"></section><section id="quem"></section><section id="peq"></section><section id="mud"></section></div></div>`;
+  <div><section id="comp"></section></div><div><section id="ccat"></section><section id="peq"></section><section id="mud"></section></div></div>`;
 // limite das pequenas compras: um por cartão; nos dois juntos, a soma
 const limP = (c = U.cc) => (c === 'mp' ? 0 : S.P.limPeq) + (c === 'nubank' ? 0 : S.P.limPeqMp ?? 5000);
 const aberta = () => C.add(HOJE.slice(0, 7), 1), fatura = (m, c = U.cc) => C.cartao(S.P, S.lanc, m, HOJE, c);
@@ -26,7 +25,7 @@ function pCartao() {
   $('#feita').hidden = f.semDetalhe || !f.total; troca($('#feita'), `<div class="cab"><h2>Do que é feita</h2></div>` + [['nova', 'Compras novas'], ['antigas', 'Parcelas de compras antigas'], ['assin', 'Assinaturas']].map(([k, n]) => medida('fe' + k, n, `${R(f[k])} <small>${Math.round(f[k] / f.total * 100)}%</small>`, f[k] / f.total * 100)).join(''));
   const pc = {}; porTipo(f.l).forEach(x => pc[x.cat] = (pc[x.cat] || 0) + x.v); if (U.fc && !pc[U.fc]) U.fc = '';
   $('#ccat').hidden = !f.l.length; troca($('#ccat'), `<div class="cab"><h2>Por categoria</h2><small>toque para filtrar</small></div>` + abas('pp', [['', 'Tudo', f.l], ['p', 'Parcelas', f.l.filter(eParc)], ['c', 'Sem parcela', f.l.filter(x => !eParc(x))]].map(([k, n, l]) => [k, `${n} ${R0(C.soma(l, x => x.v))}`]), U.pp) + (rosca('cc', Object.entries(pc).map(([k, v]) => [k, C.CATS[k], v, corDe(k)]), 'fcat', U.fc) || '<p class="mut">Nada nesta fatura.</p>'));
-  pMarca(f); pQuem(f); pMudou(f); pPeq(f); pCompras(f);
+  pMudou(f); pPeq(f); pCompras(f);
 }
 const medida = (k, nome, val, pct, cor = 'ouro') => `<div class="me"><span>${nome}</span><b>${val}</b><span class="fio"><i data-k="${k}" style="width:${Math.max(0, Math.min(100, pct))}%;background:var(--${cor})"></i></span></div>`;
 
@@ -42,29 +41,7 @@ function pCompras(f) {
   el.innerHTML = `<div class="cab"><h2>${U.fc ? C.CATS[U.fc] : 'Compras e parcelas'}</h2>${U.fc ? '<button class="lk" data-a="fcat" data-v="">Ver tudo</button>' : ''}</div>${abas('ord', [['v', 'Maiores'], ['d', 'Recentes'], ['a', 'Antigas']], o)}` + (U.pp === 'p' ? '' : bloco('c', 'Compras', poe(l.filter(x => !eParc(x))))) + (U.pp === 'c' ? '' : bloco('p', 'Parcelas', poe(l.filter(eParc))));
 }
 
-// ---------- de quem ----------
-const chaveMarca = l => { const k = C.compra(l); return U.um.has(k) ? l.id : k; };
-// compras novas primeiro: é nelas que dá para mudar algo
-function filaMarca(f) { const o = {}; f.l.filter(l => l.v > 0 && (l.tipo || l.cat !== 'assin') && !l.quem).forEach(l => (o[chaveMarca(l)] ??= []).push(l)); return Object.entries(o).sort((a, b) => !!a[1][0].tipo - !!b[1][0].tipo || C.soma(b[1], l => l.v) - C.soma(a[1], l => l.v)); }
 const total = l => { const n = +(l.p || '').split('/')[1] || l.n; return `${l.p ? `parcela ${l.p.replace('/', ' de ')}` : `${n} parcelas`}, compra de ${R(l.p ? l.v * n : l.v)}`; };
-function pMarca(f) {
-  const el = $('#marca'); el.hidden = !f.l.length; if (el.hidden) return; const q = filaMarca(f);
-  if (!q.length) { el.innerHTML = '<div class="cab"><h2>De quem</h2></div><p class="mut">Tudo marcado nesta fatura.</p>'; return; }
-  const [k, l] = q[(U.pulaM || 0) % q.length], v = C.soma(l, x => x.v); if (U.mk?.k !== k) U.mk = { k };
-  el.innerHTML = `<div class="cab"><h2>De quem</h2><small>faltam ${q.length}</small></div><div class="rev"><small>${l.length > 1 ? `${l.length} vezes` : eParc(l[0]) ? total(l[0]) : 'dia ' + dBR(l[0].data)}, ${C.CATS[l[0].cat].toLowerCase()}</small><p class="nome">${esc(l[0].nome)}</p><b class="nu">${R(v)}${l.length === 1 && eParc(l[0]) ? ' <small>por parcela</small>' : ''}</b><label class="c" style="margin-top:10px">Descrição<input id="mk-desc" data-k0="${esc(k)}" maxlength="80" autocomplete="off" placeholder="${l.length > 1 ? `o que foi (vale para as ${l.length})` : 'o que foi'}" value="${esc(l[0].desc || '')}"></label><h3>Quem comprou</h3><div class="cats">${Object.entries(QUEM).filter(x => x[0] !== 'nl').map(([a, n]) => `<button data-a="marca" data-v="${a}">${n}</button>`).join('')}</div></div><div class="acoes"><button class="bt2" data-a="nlemb">${NL}</button>${q.length > 1 ? '<button class="lk" data-a="pulam">Pular</button>' : ''}${l.length > 1 ? `<button class="lk" data-a="umaum" data-v="${esc(k)}">Uma por uma</button>` : ''}${q.length > 1 ? `<button class="lk" data-a="nlembt">Não me lembro das ${q.length}</button>` : ''}</div>`;
-}
-function pQuem(f) {
-  const el = $('#quem'), l = f.l.filter(x => x.v > 0 && (x.tipo || x.cat !== 'assin')), feito = l.some(x => x.quem); el.hidden = !feito; if (!feito) { el.innerHTML = ''; return; }
-  const it = [...Object.keys(QUEM), ''].map(k => [k, QUEM[k] || 'Sem marcar', C.soma(l.filter(x => (x.quem || '') === k), x => x.v)]);
-  troca(el, `<div class="cab"><h2>Quem comprou</h2></div>${rosca('qm', it)}<small>Assinaturas ficam fora.</small>`);
-}
-// Grava ao sair do campo, sem redesenhar: assim o toque em "Eu" ou "Pular" logo depois não se perde
-function descreve(t) {
-  const k = t.dataset.k0, g = filaMarca(fatura(U.fat || aberta())).find(x => x[0] === k); if (!g) return; const ids = new Set(g[1].map(l => l.id)), d = t.value.trim();
-  S.lanc.forEach(l => { if (ids.has(l.id) || (l.p && C.compra(l) === k)) d ? l.desc = d : delete l.desc; }); grava();
-}
-const marcar = (gr, quem, msg) => { const ids = new Set(gr.flatMap(x => x[1].map(l => l.id))), ks = new Set(gr.map(x => x[0])); $('#marca .rev').classList.add('sai'); U.mk = null;
-  setTimeout(() => muda(() => S.lanc.forEach(l => { if (!ids.has(l.id) && !(l.p && ks.has(C.compra(l)))) return; if (quem === 'nl') l.quem ||= 'nl'; else l.quem = quem; }), msg), reduz ? 0 : 260); };
 
 function pMudou(f) {
   const el = $('#mud'), a = fatura(C.add(f.m, -1)); el.hidden = !f.l.length || !a.l.length; if (el.hidden) return;
@@ -97,11 +74,7 @@ function pPosso() {
 }
 
 const AC_CARTAO = {
-  fat(b) { U.fat = b.dataset.v; U.pulaM = 0; U.pm = ''; U.fc = ''; pCartao(); $(`[data-a=fat][data-v="${U.fat}"]`)?.focus({ preventScroll: true }); },
-  cc(b) { U.cc = b.dataset.v; U.fc = U.pm = ''; U.pulaM = 0; pintaAba(); }, fcat(b) { U.fc = U.fc === b.dataset.v ? '' : b.dataset.v; pCartao(); }, ord(b) { U.ord = b.dataset.v; pCartao(); }, pp(b) { U.pp = b.dataset.v; pCartao(); }, pmes(b) { U.pm = b.dataset.v; pCartao(); }, pord(b) { U.po = b.dataset.v; pCartao(); },
-  pulam() { U.pulaM = (U.pulaM || 0) + 1; pCartao(); }, umaum(b) { U.um.add(b.dataset.v); pCartao(); },
-  marca(b) { const quem = b.dataset.v; marcar([filaMarca(fatura(U.fat || aberta())).find(x => x[0] === U.mk.k)], quem, `Marcado: ${QUEM[quem]}.`); },
-  nlemb() { const { k } = U.mk; marcar([filaMarca(fatura(U.fat || aberta())).find(x => x[0] === k)], 'nl', 'Marcado: não me lembro.'); },
-  nlembt() { const q = filaMarca(fatura(U.fat || aberta())); marcar(q, 'nl', `${q.length} marcadas como não me lembro.`); },
+  fat(b) { U.fat = b.dataset.v; U.pm = ''; U.fc = ''; pCartao(); $(`[data-a=fat][data-v="${U.fat}"]`)?.focus({ preventScroll: true }); },
+  cc(b) { U.cc = b.dataset.v; U.fc = U.pm = ''; pintaAba(); }, fcat(b) { U.fc = U.fc === b.dataset.v ? '' : b.dataset.v; pCartao(); }, ord(b) { U.ord = b.dataset.v; pCartao(); }, pp(b) { U.pp = b.dataset.v; pCartao(); }, pmes(b) { U.pm = b.dataset.v; pCartao(); }, pord(b) { U.po = b.dataset.v; pCartao(); },
   limpeq() { janela('Limite das pequenas compras', `<p class="mut">Quanto pode somar por mês em compras de menos de ${R0(C.PEQ)}.</p>` + campo('e-v', 'Cartão Nubank', N(limP('nubank'))) + campo('e-m', 'Cartão Mercado Pago', N(limP('mp'))), () => { const v = pega('e-v'), m = pega('e-m'); if (v === null || m === null || v < 0 || m < 0) return erro('Confira os dois valores.'); muda(() => { S.P.limPeq = v; S.P.limPeqMp = m; }, 'Limites atualizados.'); }); }
 };

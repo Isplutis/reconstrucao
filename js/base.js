@@ -10,7 +10,7 @@ const dBR = d => d.slice(8) + '/' + d.slice(5, 7);
 const agora = new Date(), HOJE = agora.getFullYear() + '-' + String(agora.getMonth() + 1).padStart(2, '0') + '-' + String(agora.getDate()).padStart(2, '0');
 const clone = o => JSON.parse(JSON.stringify(o));
 let S = null; // o estado inteiro, em claro só na memória (cofre.js grava cifrado)
-const U = { aba: 'cartao', cc: 'todos', pco: 'f', gv: '', gs: new Set(), ord: 'v', pp: '', po: 'v', pm: '', fc: '', um: new Set(), i: 0, per: 'mes', ref: HOJE, f: '', dia: '', busca: '', mais: 0, ab: new Set(), sim: null, pula: 0 };
+const U = { aba: 'cartao', cc: 'todos', pco: 'f', gv: '', gs: new Set(), ord: 'v', pp: '', po: 'v', pm: '', fc: '', i: 0, per: 'mes', ref: HOJE, f: '', dia: '', busca: '', mais: 0, ab: new Set(), sim: null, pula: 0 };
 let desfaz = null;
 const grava = () => guardarCofre();
 const muda = (fn, msg) => { desfaz = JSON.stringify(S); fn(); grava(); C.usar(S.cats, S.troca); tudo(); if (msg) toast(msg, true); };
