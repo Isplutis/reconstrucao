@@ -1,9 +1,9 @@
 // Ligação com o Depois da Queda: um resumo pequeno, cifrado com chave própria. Quem lê o resumo não abre o cofre nem muda nada aqui.
 const RESUMO = 'reconstrucao-resumo.json'; let tRes = null, ultRes = '';
-function contasAVencer(dias = 10) {
+function contasAVencer(dias = 45) {
   const o = [], ate = C.dia(HOJE, dias), mm = HOJE.slice(0, 7);
   for (const m of [mm, C.add(mm, 1)]) { const fim = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate();
-    const l = [...S.P.contas.filter(c => !c.ate || m <= c.ate).map(c => ({ id: 'c' + c.nome, nome: c.nome, v: c.v, dia: c.dia })), { id: 'nubank', nome: 'Fatura Nubank', v: fatura(m, 'nubank').total, dia: 8 }, { id: 'mp', nome: 'Fatura Mercado Pago', v: fatura(m, 'mp').total, dia: 4 }];
+    const l = [...S.P.contas.filter(c => !c.ate || m <= c.ate).map(c => ({ id: 'c' + c.nome, nome: c.nome, v: c.v, dia: c.dia })), { id: 'nubank', nome: 'Fatura Nubank', v: fatura(m, 'nubank').total, dia: C.VENC.nubank }, { id: 'mp', nome: 'Fatura Mercado Pago', v: fatura(m, 'mp').total, dia: C.VENC.mp }];
     for (const c of l) { if (!c.dia || !(c.v > 0) || S.pagos[m + c.id]) continue; const data = m + '-' + String(Math.min(c.dia, fim)).padStart(2, '0'); if (data >= HOJE && data <= ate) o.push({ nome: c.nome, v: c.v, data }); } }
   return o.sort((a, b) => a.data.localeCompare(b.data));
 }
@@ -14,7 +14,8 @@ function montaResumo() {
     return { v: 1, dia: HOJE, mes: mm, gasto: g.total, revisar: filaRev().length,
       tetos: no ? Object.keys(S.P.tetos).map(c => ({ nome: C.CATS[c], gasto: g.cat[c] || 0, teto: C.valor(S.P, 'teto.' + c, mm) })).filter(t => t.teto || t.gasto).sort((a, b) => b.gasto / (b.teto || 1) - a.gasto / (a.teto || 1)) : [],
       fatura: { mes: ab, total: f.total, prev: pv.prev, cartoes: [['nubank', 'Nubank'], ['mp', 'Mercado Pago']].map(([c, nome]) => ({ nome, total: fatura(ab, c).total, limite: S.P.limites?.[c] ? Math.round(dv[c] / S.P.limites[c] * 100) : null })) },
-      plano: { mes: p.m, sobra: p.sobra }, guardado: C.guardadoHoje(S.P), divida: C.soma(Object.values(dv)), virada: r.virada ? r.pts[r.virada].m : null, vence: contasAVencer(), med: medidores().map(({ nome, txt, e }) => ({ nome, txt, e })) };
+      plano: { mes: p.m, sobra: p.sobra }, guardado: C.guardadoHoje(S.P), divida: C.soma(Object.values(dv)), virada: r.virada ? r.pts[r.virada].m : null, vence: contasAVencer(), caixas: S.P.caixas.map(c => ({ id: c.id, nome: c.nome, banco: c.banco, v: c.saldos.at(-1).v })), jogo: C.jogo(S, HOJE),
+      lanc: S.lanc.filter(l => C.eGasto(l) && l.data >= C.dia(HOJE, -180)).map(l => [l.data, l.nome, l.desc || '', l.v, C.CATS[l.cat] || '']), med: medidores().map(({ nome, txt, e }) => ({ nome, txt, e })) };
   } finally { U.cc = cc; }
 }
 // refaz o resumo depois das mudanças e só grava se ele ficou diferente

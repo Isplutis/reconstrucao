@@ -18,4 +18,11 @@ const tx = [t('a', 'nk', '2027-01-09', 'Supermercado Teste', 123.45), t('b', 'nk
 const e = novo(); e.ign = ['bq']; const n = C.doBanco({ itens, tx, S: e, desde: '2026-12-26', hoje: H }), por = i => n.find(x => x.id === 'b' + i);
 A.deepEqual(n.map(x => x.id).sort(), ['bb', 'bc', 'bf', 'bh', 'bk', 'bl', 'bm', 'br']); A.equal(por('c').v, 200000); A.equal(por('c').n, 10); A.equal(por('c').nome, 'Geladeira'); A.equal(por('f').v, -3000); A.equal(por('h').tipo, 'casa'); A.equal(por('k').nome, 'Fulano Teste'); A.equal(por('l').tipo, 'entrada'); A.equal(por('m').nome, 'Escola'); A.equal(por('r').v, 29999); A.equal(por('b').cat, 'mercado');
 e.lanc.push(...n); A.equal(C.doBanco({ itens, tx, S: e, desde: '2026-12-26', hoje: H }).length, 0); // buscar de novo não repete
+// jogo do Depois da Queda: janeiro inventado, visto em 3 de fevereiro
+{ const s = novo(), g = (id, d, cat, v, x = {}) => ({ id, data: '2027-01-' + d, nome: id, v, cat, meio: 'pix', ...x }); s.lanc = [g('a', '04', 'mercado', 20000), g('b', '05', 'outros', 100, { rev: true }), g('c', '06', 'assin', 999999), g('d', '10', 'comer', 1000, { pq: 'imp' })];
+  s.P.caixas[0].saldos.push({ data: '2027-01-31', v: 1 }); s.pagos = { '2027-01nubank': '2027-01-08', '2027-01mp': '2027-01-05', '2027-02nubank': 1 };
+  let j = C.jogo(s, '2027-02-03'); A.deepEqual(j.lanc, ['2027-01-04', '2027-01-10']); A.deepEqual(j.faturas, { 'k-nubank|2027-01': '2027-01-08' }); A.deepEqual(j.conferido, { '2027-01-31': true });
+  A.equal(j.dias['2027-01-04'], false); A.equal(j.dias['2027-01-05'], true); A.equal(Object.keys(j.dias).length, 33); A.equal(j.estouro['2027-01'], false); A.equal(j.meses['2027-01'], true); A.equal(j.saude70['2027-01'], true); A.equal(j.metasMes['2027-01'], undefined);
+  s.lanc.push(g('e', '12', 'comer', 90000)); s.P.caixas[0].saldos.push({ data: '2027-02-02', v: 1e9 }); j = C.jogo(s, '2027-02-03'); A.equal(j.estouro['2027-01'], true); A.equal(j.meses['2027-01'], false); A.equal(j.saude70['2027-01'], false); A.equal(j.metasMes['2027-01'], true);
+  s.P.caixas[0].saldos.at(-1).v = 1; A.equal(C.jogo(s, '2027-02-03').metasMes['2027-01'], false); A.ok(!/\d{4,}(?!-)/.test(JSON.stringify(C.jogo(s, '2027-02-03')).replace(/20\d\d-\d\d(-\d\d)?/g, ''))); }
 console.log('contas: tudo certo');

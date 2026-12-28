@@ -5,7 +5,13 @@ const senhaCampo = (id, l, auto) => `<label class="c">${l}<input id="${id}" type
 const formu = (id, corpo, bt) => `<form data-f="${id}">${corpo}<button class="bt">${bt}</button></form>`;
 function entrar() { document.body.classList.remove('fora'); C.usar(S.cats, S.troca); location.hash === '#novo' ? pedidoNovo() : abrir(location.hash.slice(1)); publicaResumo(); iniciarNuvem(); buscar(false); }
 // o + Gasto do Depois da Queda abre aqui, já no formulário
-function pedidoNovo() { history.replaceState(null, '', '#gastos'); abrir('gastos'); AC.gasto(); }
+function pedidoNovo() { history.replaceState(null, '', '#gastos'); abrir('gastos'); gasto(null, lePedido()); }
+// valor, loja e categoria que o Depois da Queda deixou neste navegador; é de outro app, então confere tudo
+function lePedido() {
+  let x; try { x = JSON.parse(lsLe('reconstrucao.novo') || 'null'); } catch { /* ignora */ } lsPoe('reconstrucao.novo', null); if (!x || typeof x !== 'object') return;
+  const o = { nome: String(x.nome || '').slice(0, 60) }; if (Number.isInteger(x.v) && x.v > 0 && x.v < 1e9) o.v = x.v; if (/^20\d\d-\d\d-\d\d$/.test(x.data) && x.data <= HOJE) o.data = x.data;
+  const c = S.cats.find(c => c.id === x.cat); if (c) { o.cat = c.id; o.toque = 1; if (c.subs.some(s => s.id === x.sub)) o.sub = x.sub; } return o;
+}
 async function porta() {
   E.env = await bdLe('cofre');
   if (E.env) return tela('Digite sua senha.', 'O app fica aberto até a meia-noite.', formu('abrir', senhaCampo('p-s', 'Senha', 'current-password'), 'Abrir') + '<button class="lk" data-a="esqueci">Esqueci a senha</button>');

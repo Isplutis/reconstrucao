@@ -297,6 +297,28 @@ const Conta = (() => {
     }
     return Q;
   }
-  return { CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
+  // ---------- para o jogo do Depois da Queda: só sim/não e datas, nunca valores ----------
+  const VENC = { nubank: 8, mp: 4 }; // dia em que cada fatura vence
+  function jogo(S, hoje) {
+    const { P } = S, mm = hoje.slice(0, 7), ant = add(mm, -1), o = { lanc: [], dias: {}, meses: {}, estouro: {}, saude70: {}, metasMes: {}, conferido: {}, faturas: {} };
+    const G = S.lanc.filter(l => eGasto(l) && l.data >= P.ini + '-01' && l.data <= hoje && !['casa', 'assin'].includes(l.cat)), rev = new Set(G.filter(l => l.rev).map(l => l.data));
+    o.lanc = [...new Set(G.map(l => l.data))].filter(d => !rev.has(d)).sort(); // dia com gasto e tudo já com categoria
+    for (const c of P.caixas) for (const s of c.saldos) if (s.data >= P.ini + '-01' && new Date(s.data + 'T12:00').getDay() === 0) o.conferido[s.data] = true;
+    for (const m of [ant, mm]) {
+      if (m < P.ini) continue;
+      for (const c in VENC) { const d = S.pagos[m + c]; if (typeof d === 'string' && d <= m + '-0' + VENC[c]) o.faturas['k-' + c + '|' + m] = d; }
+      const cs = Object.keys(P.tetos), t = Object.fromEntries(cs.map(c => [c, valor(P, 'teto.' + c, m)])), lim = soma(Object.values(t)), g = resumo(G, m + '-01', m + '-31'); if (!lim) continue;
+      const n = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(); let acum = 0;
+      for (let d = 1; d <= n; d++) { const s = m + '-' + String(d).padStart(2, '0'); if (s >= hoje) break; const v = g.dias[s] || 0; o.dias[s] = v <= Math.max(0, (lim - acum) / (n - d + 1)); acum += v; }
+      o.estouro[m] = Object.keys(g.cat).some(c => g.cat[c] > (t[c] || 0));
+      if (m !== ant || !g.l.length) continue;
+      const imp = {}; for (const l of g.l) if (l.pq === 'imp') imp[l.cat] = (imp[l.cat] || 0) + l.v;
+      o.meses[m] = g.total <= lim && !o.estouro[m]; o.saude70[m] = g.total > 0 && soma(Object.keys(g.cat), c => Math.max(0, imp[c] || 0, g.cat[c] - (t[c] || 0))) <= g.total / 10; // até 10% por impulso ou acima do teto
+      // reserva no ritmo: só se os saldos foram atualizados até o dia 10 do mês seguinte
+      const pl = projetar(planoOriginal(S), [], hoje).pts.find(x => x.m === m); if (pl && hoje.slice(8) <= '10' && P.caixas.every(c => c.saldos.at(-1).data >= mm + '-01')) o.metasMes[m] = guardadoHoje(P) >= pl.g - 100;
+    }
+    return o;
+  }
+  return { VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;
