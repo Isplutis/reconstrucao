@@ -54,7 +54,7 @@ const AC_CATS = {
   usamedia(b) { const c = gavAt(); muda(() => C.salvarCat(S, { ...c, teto: +b.dataset.v }), `Teto de ${c.nome}: ${R(+b.dataset.v)}.`); },
   subnova() { const c = gavAt(), nome = nomeCat($('#gv-nova').value); if (!nome) return $('#gv-nova').focus(); if (c.subs.some(s => C.limpo(s.nome) === C.limpo(nome))) return toast('Já existe uma com esse nome.'); muda(() => C.salvarCat(S, { ...c, teto: tetoDe(c.id), subs: [...c.subs, { id: 's' + Date.now(), nome }] }), 'Subcategoria criada.'); $('#gv-nova').focus(); },
   tirasub(b) { const c = gavAt(); muda(() => C.salvarCat(S, { ...c, teto: tetoDe(c.id), subs: c.subs.filter(s => s.id !== b.dataset.v) }), 'Subcategoria excluída.'); },
-  novagav() { const id = 'c' + Date.now(); let nome = 'Nova gaveta', i = 2; while (S.cats.some(c => c.nome === nome)) nome = `Nova gaveta ${i++}`; U.gv = id; muda(() => C.salvarCat(S, { id, nome, subs: [], teto: null, cor: CORNOVA[S.cats.filter(c => !CORES[c.id]).length % CORNOVA.length] }), 'Gaveta criada. Dê um nome a ela.'); $('#gv-nome').select(); }
+  novagav() { const id = 'c' + Date.now(); let nome = 'Nova gaveta', i = 2; while (S.cats.some(c => c.nome === nome)) nome = `Nova gaveta ${i++}`; U.gv = id; muda(() => C.salvarCat(S, { id, nome, subs: [], teto: null, cor: corNova() }), 'Gaveta criada. Dê um nome a ela.'); $('#gv-nome').select(); }
 };
 
 // ---------- Dados: de onde vêm os números e o que a pessoa mudou no plano ----------
