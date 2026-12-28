@@ -312,8 +312,7 @@ const Conta = (() => {
       for (let d = 1; d <= n; d++) { const s = m + '-' + String(d).padStart(2, '0'); if (s >= hoje) break; const v = g.dias[s] || 0; o.dias[s] = v <= Math.max(0, (lim - acum) / (n - d + 1)); acum += v; }
       o.estouro[m] = Object.keys(g.cat).some(c => g.cat[c] > (t[c] || 0));
       if (m !== ant || !g.l.length) continue;
-      const imp = {}; for (const l of g.l) if (l.pq === 'imp') imp[l.cat] = (imp[l.cat] || 0) + l.v;
-      o.meses[m] = g.total <= lim && !o.estouro[m]; o.saude70[m] = g.total > 0 && soma(Object.keys(g.cat), c => Math.max(0, imp[c] || 0, g.cat[c] - (t[c] || 0))) <= g.total / 10; // até 10% por impulso ou acima do teto
+      o.meses[m] = g.total <= lim && !o.estouro[m]; o.saude70[m] = g.total > 0 && soma(Object.keys(g.cat), c => Math.max(0, g.cat[c] - (t[c] || 0))) <= g.total / 10; // até 10% acima do teto
       // reserva no ritmo: só se os saldos foram atualizados até o dia 10 do mês seguinte
       const pl = projetar(planoOriginal(S), [], hoje).pts.find(x => x.m === m); if (pl && hoje.slice(8) <= '10' && P.caixas.every(c => c.saldos.at(-1).data >= mm + '-01')) o.metasMes[m] = guardadoHoje(P) >= pl.g - 100;
     }
