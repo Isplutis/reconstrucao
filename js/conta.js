@@ -41,8 +41,8 @@ const Conta = (() => {
   }
 
   // ---------- categorias ----------
-  function salvarCat(S, { id, nome, subs, teto }) { // teto null = sem teto
-    let c = S.cats.find(c => c.id === id); if (!c) S.cats.splice(-1, 0, c = { id }); Object.assign(c, { nome, subs });
+  function salvarCat(S, { id, nome, subs, teto, cor }) { // teto null = sem teto
+    let c = S.cats.find(c => c.id === id); if (!c) S.cats.splice(-1, 0, c = { id }); Object.assign(c, { nome, subs }, cor && { cor });
     const ok = new Set(subs.map(s => s.id)); for (const k in S.regras) { const [c, s] = S.regras[k].split('/'); if (c === id && s && !ok.has(s)) S.regras[k] = id; } S.lanc.forEach(l => { if (l.cat === id && l.sub && !ok.has(l.sub)) delete l.sub; });
     const k = 'teto.' + id; if (teto === null) { delete S.P.tetos[id]; S.P.aj = S.P.aj.filter(a => a.k !== k); } else if (S.P.tetos[id] !== teto) { S.P.tetos[id] = teto; S.P.aj = S.P.aj.filter(a => a.k !== k || a.so); }
   }
