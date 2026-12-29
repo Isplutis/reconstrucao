@@ -119,7 +119,7 @@ const Conta = (() => {
       if (v === null || !q) throw new Error('Linha que não consegui ler: ' + d + ' · ' + val);
       const t = limpo(desc), data = q[3] + '-' + q[2] + '-' + q[1], fixa = cfg.fixas.find(([k]) => t.includes(k));
       let nome = desc.split(' - ').slice(1).join(' - '), tipo;
-      if (/rdb$|pagamento de fatura/.test(t) || t.includes(cfg.eu)) { tipo = t.includes(cfg.eu + '') && v > 0 && /servicos/.test(t) ? 'entrada' : 'interna'; nome = /rdb/.test(t) ? desc : /fatura/.test(t) ? 'Pagamento de fatura' : tipo === 'entrada' ? 'Trabalho' : 'Entre contas próprias'; }
+      if (/rdb$|pagamento de fatura/.test(t) || t.includes(cfg.eu)) { tipo = t.includes(cfg.eu + '') && v > 0 && /servicos/.test(t) ? 'entrada' : 'interna'; nome = /rdb/.test(t) ? desc : /fatura/.test(t) ? 'Pagamento de fatura' : tipo === 'entrada' ? 'Trabalho' : 'Entre contas próprias'; if (/pagamento de fatura/.test(t) && v < 0) tipo = 'fatura'; }
       else if (t.includes(cfg.casa)) { tipo = 'casa'; nome = 'Contas da casa'; }
       else if (fixa) { tipo = 'fixa'; nome = fixa[1]; }
       else {
@@ -132,6 +132,7 @@ const Conta = (() => {
     }
     return { tipo: 'extrato', lanc };
   }
+  const doPluggy = l => /^b[\da-f]{8}-/.test(l.id); // 'b' + uuid do banco; o uuid do CSV tem só 8 dígitos antes do traço
   // Junta sem repetir: mesmo id é ignorado; lançamento feito à mão com igual valor em até 3 dias é confirmado pelo banco.
   function juntar(atual, novos) {
     const ids = new Set(atual.map(l => l.id)), out = atual.map(l => ({ ...l })); let entrou = 0, casou = 0;
@@ -139,7 +140,7 @@ const Conta = (() => {
       if (ids.has(n.id)) continue;
       const irma = n.p && out.find(l => l.p && l.meio === n.meio && compra(l) === compra(n));
       if (irma) for (const k of ['quem', 'pq', 'desc']) if (irma[k]) n[k] = irma[k]; // a parcela nova herda a marca da compra
-      const par = !n.tipo && out.find(l => l.man && (l.n > 1 ? Math.round(l.v / l.n) : l.v) === n.v && Math.abs(new Date(l.data) - new Date(n.data)) <= 3 * 864e5);
+      const par = out.find(l => (l.man || doPluggy(l)) && l.meio === n.meio && l.tipo === n.tipo && (l.n > 1 ? Math.round(l.v / l.n) : l.v) === n.v && Math.abs(new Date(l.data) - new Date(n.data)) <= 3 * 864e5);
       ids.add(n.id);
       if (par) { par.id = n.id; par.data = n.data; par.v = n.v; if (n.p) par.p = n.p; delete par.n; delete par.man; casou++; } else { out.push(n); entrou++; }
     }
@@ -167,7 +168,7 @@ const Conta = (() => {
     for (const t of tx || []) {
       const meio = mapa[t.conta], v = Math.round(Math.abs(t.valor) * 100), id = 'b' + t.id, data = t.data, cred = t.tipo === 'CREDIT'; if (!meio || !v || !(data >= desde) || data > hoje || ign.has(id)) continue;
       const bruto = String(t.descricao || ''), d = limpo(bruto), c = limpo(t.categoria || ''), q = /[\s-]*(?:parcela\s*)?(\d{1,2})\/(\d{1,2})$/i.exec(bruto), pa = t.parcela || (q && +q[2] > 1 ? { n: +q[1], total: +q[2] } : null);
-      if (/credit card payment/.test(c) || /pagamento (de |da )?(fatura|cartao)|pagamento recebido/.test(d)) continue;
+      if (/credit card payment/.test(c) || /pagamento (de |da )?(fatura|cartao)|pagamento recebido/.test(d)) { if (meio === 'pix' && !cred) L.push({ id, data, nome: 'Pagamento de fatura', v, meio, cat: 'outros', tipo: 'fatura' }); continue; }
       const nome = apelido(bruto.split('|').pop().replace(/^(pix enviado|pagamento com pix|pagamento efetuado|compra no d[eé]bito|transfer[eê]ncia (enviada|recebida)( pelo pix)?)\s+(?=\S)/i, '').replace(/^[\d•*.\-/ ]{8,}/, '').replace(q ? q[0] : '\0', '').trim()).slice(0, 60) || 'Sem nome', l = { id, data, nome, meio };
       if (meio !== 'pix') { if (pa && pa.n > 1) continue; const n = !cred && pa ? pa.total : 1; L.push({ ...l, v: cred ? -v : n > 1 ? Math.round((pa.totalValor || 0) * 100) || v * n : v, ...(n > 1 ? { n } : {}), ...classificar(nome, S.regras), man: true }); continue; }
       if (tem(d, cfg.eu)) { if (cred && /servicos/.test(d)) L.push({ ...l, nome: 'Trabalho', v, cat: 'outros', tipo: 'entrada' }); continue; }
@@ -178,7 +179,7 @@ const Conta = (() => {
     }
     // o que já está no app (CSV, à mão ou busca anterior) explica um movimento, uma vez cada
     const porP = l => l.n > 1 ? Math.round(l.v / l.n) : l.v, dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5, pares = [], uL = new Set(), uE = new Set();
-    L.forEach((x, i) => S.lanc.forEach((e, j) => { const n = dias(x.data, e.data); if (x.id === e.id) pares.push([-1, i, j]); else if (e.meio === x.meio && n <= 3 && Math.abs(porP(e) - porP(x)) <= 2) pares.push([n, i, j]); }));
+    L.forEach((x, i) => S.lanc.forEach((e, j) => { const n = dias(x.data, e.data); if (x.id === e.id) pares.push([-1, i, j]); else if (e.meio === x.meio && (e.tipo === 'entrada') === (x.tipo === 'entrada') && n <= 3 && Math.abs(porP(e) - porP(x)) <= 2) pares.push([n, i, j]); }));
     for (const [, i, j] of pares.sort((a, b) => a[0] - b[0])) if (!uL.has(i) && !uE.has(j)) { uL.add(i); uE.add(j); }
     return L.filter((_, i) => !uL.has(i));
   }
@@ -188,6 +189,14 @@ const Conta = (() => {
     const l = lanc.filter(x => eGasto(x) && x.data >= de && x.data <= ate), cat = {}, dias = {};
     for (const x of l) { cat[x.cat] = (cat[x.cat] || 0) + x.v; dias[x.data] = (dias[x.data] || 0) + x.v; }
     return { l, cat, dias, total: soma(l, x => x.v) };
+  }
+
+  // ---------- conta: Pix e débito ----------
+  function movimento(lanc, m) {
+    const l = lanc.filter(x => x.meio === 'pix' && x.tipo !== 'interna' && x.data.startsWith(m)), ent = l.filter(x => x.tipo === 'entrada'), sai = l.filter(x => x.tipo !== 'entrada'), por = {};
+    for (const x of sai) { const k = x.tipo || 'gasto'; por[k] = (por[k] || 0) + x.v; }
+    const entrou = soma(ent, x => x.v), saiu = soma(sai, x => x.v);
+    return { l, por, entrou, saiu, saldo: entrou - saiu };
   }
 
   // ---------- cartão ----------
@@ -318,6 +327,6 @@ const Conta = (() => {
     }
     return o;
   }
-  return { VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
+  return { VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, movimento, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;

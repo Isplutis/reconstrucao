@@ -1,7 +1,7 @@
 // Telas Horizonte, Gastos, Dívidas e Guardado, janelas, ações e ligação dos eventos.
 // ---------- Horizonte ----------
 const T = {
-  cartao: () => tCartao(), diagnostico: () => tDiag(), simular: () => tSimular(), categorias: () => tCats(), dados: () => tDados(),
+  cartao: () => tCartao(), conta: () => `${cabeca()}<div class="gd"><section id="mov" class="alvo"></section><section id="movl"></section></div>`, diagnostico: () => tDiag(), simular: () => tSimular(), categorias: () => tCats(), dados: () => tDados(),
   horizonte: () => `${cabeca()}<section class="alvo"><div class="nums" id="nums"></div><svg id="hz" role="img" aria-label="Guardado acima da linha e dívidas abaixo, mês a mês"></svg>${slider()}<div id="sim"></div></section>
     <div class="gd"><div><section id="mes"></section><section id="neste"></section></div><div><section id="vence"></section><section><details><summary>Ver os números do ano</summary><div id="tab"></div></details></section></div></div>`,
   gastos: () => `${cabeca()}<div class="gd"><section class="alvo"><div class="cab"><div class="abas">${[['semana', 'Semana'], ['mes', 'Mês']].map(([k, n]) => `<button data-a="per" data-v="${k}" aria-pressed="${U.per === k}">${n}</button>`).join('')}</div><div class="ord"><button data-a="ant" aria-label="Período anterior">←</button><button data-a="prox" aria-label="Próximo período">→</button></div></div><svg id="rit" role="img" aria-label="Gasto acumulado no período"></svg><small id="rl"></small></section><section id="rosc"></section>
@@ -81,6 +81,17 @@ function pMes(r) {
   troca($('#neste'), `<div class="cab"><h2>O que muda em ${nm(p.m)}</h2></div>` + (ev.length ? `<ul>${ev.map(e => `<li class="lin">${esc(e)}</li>`).join('')}</ul>` : '<p class="mut">Nada começa nem acaba neste mês.</p>'));
   const vs = [...S.P.contas.filter(c => !c.ate || p.m <= c.ate).map(c => ({ ...c, id: 'c' + c.nome })), { id: 'nubank', nome: 'Fatura Nubank', v: C.faturaDe(S.P, 'nubank', p.m), dia: 8 }, { id: 'mp', nome: 'Fatura Mercado Pago', v: C.faturaDe(S.P, 'mp', p.m), dia: 0 }].filter(c => c.v).sort((a, b) => (a.dia || 99) - (b.dia || 99));
   troca($('#vence'), `<div class="cab"><h2>O que vence</h2><small>${vs.filter(c => S.pagos[p.m + c.id]).length} de ${vs.length} pagas</small></div><ul class="lista">${vs.map(c => `<li><input class="ck" type="checkbox" id="pg-${esc(c.id)}" data-pg="${esc(p.m + c.id)}" ${S.pagos[p.m + c.id] ? 'checked' : ''}><label for="pg-${esc(c.id)}" style="flex:1;padding:12px 0">${esc(c.nome)}<br><small>${c.dia ? 'dia ' + c.dia : 'dia não informado'}</small></label><b>${R(c.v)}</b></li>`).join('')}</ul>`);
+}
+
+// ---------- Conta: Pix e débito ----------
+const SAIDAS = [['gasto', 'Compras e Pix'], ['casa', 'Contas da casa'], ['fixa', 'Contas fixas'], ['fatura', 'Faturas pagas']];
+function pConta() {
+  const m = U.cm || HOJE.slice(0, 7), r = C.movimento(S.lanc, m), f = U.cf || '';
+  fala(r.l.length ? `${cap(nm(m))}: ${r.saldo < 0 ? 'saiu' : 'entrou'} ${R(Math.abs(r.saldo))} a mais do que ${r.saldo < 0 ? 'entrou' : 'saiu'}.` : `Nada no Pix ou débito em ${nm(m)}.`, 'Só o que passou pela conta. Caixinha e transferências entre contas suas ficam fora.');
+  troca($('#mov'), `<div class="cab"><h2>${cap(nma(m))}</h2><div class="ord"><button data-a="cm" data-v="${C.add(m, -1)}" aria-label="Mês anterior">←</button><button data-a="cm" data-v="${C.add(m, 1)}" aria-label="Próximo mês">→</button></div></div><div class="nums"><div><small>Entrou</small>${num('me', r.entrou)}</div><div><small>Saiu</small>${num('ms', r.saiu)}</div><div><small>${r.saldo < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small>${num('md', Math.abs(r.saldo))}</div></div>` + SAIDAS.filter(([k]) => r.por[k]).map(([k, n]) => medida('mv' + k, n, R(r.por[k]), r.por[k] / (r.saiu || 1) * 100)).join(''));
+  const l = r.l.filter(x => !f || (x.tipo === 'entrada') === (f === 'e')).sort((a, b) => b.data.localeCompare(a.data));
+  const linha = x => !x.tipo ? itemGasto(x, 2) : `<li class="lin"><span class="t" style="width:100%"><span>${esc(x.nome)}<br><small>${dBR(x.data)}</small></span><b>${x.tipo === 'entrada' ? '+ ' : ''}${R(x.v)}</b></span></li>`;
+  $('#movl').innerHTML = abas('cf', [['', 'Tudo'], ['e', 'Entradas'], ['s', 'Saídas']], f) + (l.length ? `<ul class="lista">${l.map(linha).join('')}</ul>` : '<p class="mut">Nada aqui neste mês.</p>');
 }
 
 // ---------- Gastos ----------
@@ -254,6 +265,7 @@ const AC = {
   reserva() { const m = HOJE.slice(0, 7) > S.P.ini ? HOJE.slice(0, 7) : S.P.ini; janela('Reserva para as contas da casa', campo('e-v', `Por mês, de ${nm(m)} em diante`, N(C.valor(S.P, 'casa', m))) + '<p class="mut">Muda o plano do ano inteiro.</p>', () => { const v = pega('e-v'); if (v === null || v < 0) return erro('Informe um valor.'); muda(() => { S.P.aj = S.P.aj.filter(a => a.k !== 'casa' || a.m < m); S.P.aj.push({ k: 'casa', m, so: false, v }); }, 'Reserva atualizada.'); }); },
   outras() { janela('Mais', '<div class="grade">' + [['dividas', 'Dívidas'], ['guardado', 'Guardado'], ['simular', 'Simular'], ['categorias', 'Categorias'], ['dados', 'Dados']].map(([k, n]) => `<button type="button" class="bt2" data-a="vaifecha" data-v="${k}">${n}</button>`).join('') + '</div>', null); },
   vaifecha(b) { dlg.close(); location.hash = b.dataset.v; },
+  cm(b) { U.cm = b.dataset.v; pConta(); }, cf(b) { U.cf = b.dataset.v; pConta(); },
   zera() { muda(() => C.voltarPlano(S), 'O plano voltou ao original.'); },
 };
 // nomes entram direto no HTML: sem os sinais que o quebrariam
@@ -274,7 +286,7 @@ async function importa(arqs) {
 }
 
 // ---------- ligação ----------
-const P = { cartao: pCartao, diagnostico: pDiag, simular: pSimular, categorias: pCats, dados: pDados, horizonte: pHorizonte, gastos: pGastos, dividas: pDividas, guardado: pGuardado };
+const P = { cartao: pCartao, conta: pConta, diagnostico: pDiag, simular: pSimular, categorias: pCats, dados: pDados, horizonte: pHorizonte, gastos: pGastos, dividas: pDividas, guardado: pGuardado };
 function pintaAba() { if (S) P[U.aba](); }
 function tudo() { if (!S) return; pintaAba(); const q = filaRev().length, e = $('#q'); e.hidden = !q; e.textContent = q; const t = $('#tempo'); if (t) { t.value = U.i; t.setAttribute('aria-valuetext', quando(proj())); } }
 function vai(i) { U.i = Math.max(0, Math.min(proj().pts.length - 1, i)); tudo(); }
