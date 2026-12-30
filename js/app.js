@@ -1,7 +1,7 @@
 // Telas Horizonte, Gastos, Dívidas e Guardado, janelas, ações e ligação dos eventos.
 // ---------- Horizonte ----------
 const T = {
-  resumo: () => tResumo(), cartao: () => tCartao(), conta: () => `${cabeca()}<div class="gd"><section id="mov" class="alvo"></section><section id="movl"></section></div>`, diagnostico: () => tDiag(), simular: () => tSimular(), categorias: () => tCats(), dados: () => tDados(),
+  resumo: () => tResumo(), cartao: () => tCartao(), conta: () => `${cabeca()}<div class="gd"><div><section id="saldo" class="alvo"></section><section id="mov"></section><section id="meses"></section></div><section id="movl"></section></div>`, diagnostico: () => tDiag(), simular: () => tSimular(), categorias: () => tCats(), dados: () => tDados(),
   horizonte: () => `${cabeca()}<section class="alvo"><div class="nums" id="nums"></div><svg id="hz" role="img" aria-label="Guardado acima da linha e dívidas abaixo, mês a mês"></svg>${slider()}<div id="sim"></div></section>
     <div class="gd"><div><section id="mes"></section><section id="neste"></section></div><div><section id="vence"></section><section><details><summary>Ver os números do ano</summary><div id="tab"></div></details></section></div></div>`,
   gastos: () => `${cabeca()}<div class="gd"><section class="alvo"><div class="cab"><div class="abas">${[['semana', 'Semana'], ['mes', 'Mês']].map(([k, n]) => `<button data-a="per" data-v="${k}" aria-pressed="${U.per === k}">${n}</button>`).join('')}</div><div class="ord"><button data-a="ant" aria-label="Período anterior">←</button><button data-a="prox" aria-label="Próximo período">→</button></div></div><svg id="rit" role="img" aria-label="Gasto acumulado no período"></svg><small id="rl"></small></section><section id="rosc"></section>
@@ -84,14 +84,28 @@ function pMes(r) {
 }
 
 // ---------- Conta: Pix e débito ----------
-const SAIDAS = [['gasto', 'Compras e Pix'], ['casa', 'Contas da casa'], ['fixa', 'Contas fixas'], ['fatura', 'Faturas pagas']];
+const PARTES = [['entrada', 'Entrou'], ['rend', 'Rendeu na conta'], ['gasto', 'Compras e Pix'], ['casa', 'Contas da casa'], ['fixa', 'Contas fixas'], ['fatura', 'Faturas pagas'], ['guardado', 'Caixinha e cofrinho'], ['propria', 'Outras contas suas']];
+const sinal = v => (v < 0 ? '− ' : '+ ') + R(Math.abs(v));
+function pSaldo() {
+  const t = C.naConta(S.banco), v7 = contasAVencer(7), dv = C.soma(v7, x => x.v), g = C.guardadoHoje(S.P), lin = (n, v, s) => `<div class="lin"><span class="t"><span>${n}<br><small>${s}</small></span><b>${v}</b></span></div>`;
+  if (t === null) return troca($('#saldo'), '<div class="cab"><h2>Saldo na conta</h2></div><p class="mut">O banco ainda não informou o saldo neste aparelho.</p><div class="acoes"><button class="bt2" data-a="buscar">Buscar no banco agora</button></div>');
+  troca($('#saldo'), `<div class="cab"><h2>Saldo na conta</h2><button class="lk" data-a="buscar">Buscar agora</button></div><div class="gr">${num('sc', t)}</div>` + S.banco.filter(b => b.saldos.length).map(b => { const [a, u] = [b.saldos.at(-2), b.saldos.at(-1)]; return lin({ nubank: 'Nubank', mp: 'Mercado Pago' }[b.id], R(u.v), `lido pelo banco em ${dBR(u.id)}${a ? `, ${u.v < a.v ? '−' : '+'} ${R(Math.abs(u.v - a.v))} desde ${dBR(a.id)}` : ''}`); }).join('') +
+    (dv ? lin(t < dv ? 'Falta para pagar o que vence em 7 dias' : 'Sobra depois do que vence em 7 dias', R(Math.abs(t - dv)), `vencem ${R(dv)}; não conta o que ainda vai entrar`) : '') + lin('Conta e guardado juntos', R(t + g), `${R(g)} no guardado`));
+}
 function pConta() {
-  const m = U.cm || HOJE.slice(0, 7), r = C.movimento(S.lanc, m), f = U.cf || '';
-  fala(r.l.length ? `${cap(nm(m))}: ${r.saldo < 0 ? 'saiu' : 'entrou'} ${R(Math.abs(r.saldo))} a mais do que ${r.saldo < 0 ? 'entrou' : 'saiu'}.` : `Nada no Pix ou débito em ${nm(m)}.`, 'Só o que passou pela conta. Caixinha e transferências entre contas suas ficam fora.');
-  troca($('#mov'), `<div class="cab"><h2>${cap(nma(m))}</h2><div class="ord"><button data-a="cm" data-v="${C.add(m, -1)}" aria-label="Mês anterior">←</button><button data-a="cm" data-v="${C.add(m, 1)}" aria-label="Próximo mês">→</button></div></div><div class="nums"><div><small>Entrou</small>${num('me', r.entrou)}</div><div><small>Saiu</small>${num('ms', r.saiu)}</div><div><small>${r.saldo < 0 ? 'Faltou no mês' : 'Sobrou no mês'}</small>${num('md', Math.abs(r.saldo))}</div></div>` + SAIDAS.filter(([k]) => r.por[k]).map(([k, n]) => medida('mv' + k, n, R(r.por[k]), r.por[k] / (r.saiu || 1) * 100)).join(''));
-  const l = r.l.filter(x => !f || (x.tipo === 'entrada') === (f === 'e')).sort((a, b) => b.data.localeCompare(a.data));
-  const linha = x => !x.tipo ? itemGasto(x, 2) : `<li class="lin"><span class="t" style="width:100%"><span>${esc(x.nome)}<br><small>${dBR(x.data)}</small></span><b>${x.tipo === 'entrada' ? '+ ' : ''}${R(x.v)}</b></span></li>`;
-  $('#movl').innerHTML = abas('cf', [['', 'Tudo'], ['e', 'Entradas'], ['s', 'Saídas']], f) + (l.length ? `<ul class="lista">${l.map(linha).join('')}</ul>` : '<p class="mut">Nada aqui neste mês.</p>');
+  pSaldo(); const sc = C.naConta(S.banco), m = U.cm || HOJE.slice(0, 7), r = C.contaMes(S, m, U.cb), f = U.cf, temB = r.ini !== undefined, passou = m < HOJE.slice(0, 7), resto = temB ? r.fim - r.ini - r.saldo : 0;
+  const frase = !r.l.length ? `Nada no Pix ou débito em ${nm(m)}.` : temB ? `${cap(nm(m))} começou com ${R(r.ini)}: entrou ${R(r.entrou)}, saiu ${R(r.saiu)}${resto ? `, ${R(Math.abs(resto))} ${resto > 0 ? 'vieram do guardado ou de' : 'foram para o guardado ou para'} outras contas suas` : ''} e ${passou ? 'terminou' : 'está'} em ${R(r.fim)}.` : `${cap(nm(m))}: entrou ${R(r.entrou)} e saiu ${R(r.saiu)}.`;
+  fala(sc === null ? frase : `Você tem ${R(sc)} na conta.`, sc === null ? 'Pix e débito, com as faturas pagas.' : frase);
+  const ponta = (n, v) => `<div class="lin"><span class="t"><b>${n}</b><b>${R(v)}</b></span></div>`, ida = k => { const e = r.l.filter(x => x.k === k), a = C.soma(e.filter(x => x.v > 0), x => x.v), b = C.soma(e.filter(x => x.v < 0), x => -x.v); return k === 'guardado' ? `tirou ${R(a)}, guardou ${R(b)}` : `recebeu ${R(a)}, enviou ${R(b)}`; };
+  const avisos = temB ? Object.entries(r.t.de).filter(([k]) => !U.cb || k === U.cb).flatMap(([k, d]) => { const n = k === 'mp' ? 'Mercado Pago' : 'Nubank', fu = r.t.furo[k]; return [d > m + '-01' && d.slice(0, 7) >= m ? `O banco só mandou o ${n} a partir de ${dBR(d)}.` : '', fu && fu >= m + '-01' ? `Falta movimento do ${n} antes de ${dBR(fu)}: o saldo desses dias não fecha.` : ''].filter(Boolean); }) : ['Sem o extrato do banco neste mês: só o que veio por CSV, sem saldo.'];
+  troca($('#mov'), `<div class="cab"><h2>${cap(nma(m))}</h2><div class="ord"><button data-a="cm" data-v="${C.add(m, -1)}" aria-label="Mês anterior">←</button><button data-a="cm" data-v="${C.add(m, 1)}" aria-label="Próximo mês">→</button></div></div>${temB || U.cb ? abas('cb', [['', 'Os dois'], ['nubank', 'Nubank'], ['mp', 'Mercado Pago']], U.cb) : ''}` + (temB ? ponta('Começou o mês com', r.ini) : '') +
+    PARTES.filter(([k]) => r.l.some(x => x.k === k)).map(([k, n]) => `<button class="lin" data-a="cf" data-v="${k}" aria-pressed="${f === k}"><span class="t"><span>${n}${k === 'guardado' || k === 'propria' ? `<br><small>${ida(k)}</small>` : ''}</span><b>${sinal(r.por[k])}</b></span></button>`).join('') + (temB ? ponta(passou ? 'Terminou com' : 'Saldo agora', r.fim) : '') + avisos.map(a => `<small>${a}</small>`).join('<br>'));
+  const l = r.l.filter(x => !f || (f === 'e' ? x.v > 0 : f === 's' ? x.v < 0 : x.k === f)), par = C.ligar(l.filter(x => x.k === 'gasto'), S.lanc), BC = { nubank: 'Nubank', mp: 'Mercado Pago' };
+  const linha = x => { const e = par[x.id], s = [BC[x.b], e ? C.CATS[e.cat] : '', e?.desc ? esc(e.desc) : ''].filter(Boolean).join(' · '), t = `<span class="t" style="width:100%"><span>${esc(e?.nome || x.nome)}<br><small>${s}</small></span><b>${sinal(x.v)}</b></span>`; return `<li class="lin">${e ? `<button data-a="editar" data-v="${esc(e.id)}" style="width:100%">${t}</button>` : t}</li>`; };
+  const dias = [...new Set(l.map(x => x.data))];
+  $('#movl').innerHTML = `<div class="cab"><h2>${PARTES.find(x => x[0] === f)?.[1] || 'Movimentos'}</h2><small>${l.length} em ${nm(m)}</small></div>` + abas('cf', [['', 'Tudo'], ['e', 'Entradas'], ['s', 'Saídas']], f) + (dias.map(d => `<div class="cab" style="margin-top:14px"><small>${dBR(d)}</small>${temB && !f ? `<small>fim do dia: ${R(r.em(d))}</small>` : ''}</div><ul class="lista">${l.filter(x => x.data === d).map(linha).join('')}</ul>`).join('') || '<p class="mut">Nada aqui neste mês.</p>');
+  const de = (S.movs || []).reduce((a, x) => !a || x.data < a ? x.data : a, '').slice(0, 7), ms = []; for (let x = HOJE.slice(0, 7); de && x >= de; x = C.add(x, -1)) ms.push(x);
+  $('#meses').hidden = !ms.length; $('#meses').innerHTML = `<div class="cab"><h2>Mês a mês</h2><small>saldo no fim</small></div>` + ms.map(x => { const q = C.contaMes(S, x, U.cb); return `<button class="lin" data-a="cm" data-v="${x}"><span class="t"><span>${cap(nma(x))}<br><small>entrou ${R(q.entrou)}, saiu ${R(q.saiu)}</small></span><b>${q.fim === undefined ? '' : R(q.fim)}</b></span></button>`; }).join('');
 }
 
 // ---------- Gastos ----------
@@ -265,7 +279,7 @@ const AC = {
   reserva() { const m = HOJE.slice(0, 7) > S.P.ini ? HOJE.slice(0, 7) : S.P.ini; janela('Reserva para as contas da casa', campo('e-v', `Por mês, de ${nm(m)} em diante`, N(C.valor(S.P, 'casa', m))) + '<p class="mut">Muda o plano do ano inteiro.</p>', () => { const v = pega('e-v'); if (v === null || v < 0) return erro('Informe um valor.'); muda(() => { S.P.aj = S.P.aj.filter(a => a.k !== 'casa' || a.m < m); S.P.aj.push({ k: 'casa', m, so: false, v }); }, 'Reserva atualizada.'); }); },
   outras() { janela('Mais', '<div class="grade">' + [['diagnostico', 'Diagnóstico'], ['dividas', 'Dívidas'], ['guardado', 'Guardado'], ['simular', 'Simular'], ['categorias', 'Categorias'], ['dados', 'Dados']].map(([k, n]) => `<button type="button" class="bt2" data-a="vaifecha" data-v="${k}">${n}</button>`).join('') + '</div>', null); },
   vaifecha(b) { dlg.close(); location.hash = b.dataset.v; },
-  cm(b) { U.cm = b.dataset.v; pConta(); }, cf(b) { U.cf = b.dataset.v; pConta(); },
+  cm(b) { U.cm = b.dataset.v; pConta(); }, cf(b) { U.cf = b.dataset.v === U.cf ? '' : b.dataset.v; pConta(); }, cb(b) { U.cb = b.dataset.v; pConta(); },
   zera() { muda(() => C.voltarPlano(S), 'O plano voltou ao original.'); },
 };
 // nomes entram direto no HTML: sem os sinais que o quebrariam

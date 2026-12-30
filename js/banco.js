@@ -13,19 +13,21 @@ async function pede(s, rota, corpo) {
   if (!r.ok || j.erro) throw new Error(j.erro || 'O servidor do banco respondeu ' + r.status + '.'); return j;
 }
 async function buscar(toque) {
-  if (BANCO.ocupado || !S || (!toque && Date.now() - (S.bancoEm || 0) < ESPERA)) return; const s = await servidor();
+  if (BANCO.ocupado || !S || (!toque && S.movs && Date.now() - (S.bancoEm || 0) < ESPERA)) return; const s = await servidor();
   if (!s) { BANCO.msg = 'O endereço do servidor do banco ainda não está neste aparelho.'; if (toque) AC.servidor(); return; }
   if (!navigator.onLine) { BANCO.msg = 'Sem internet.'; return pintaDados(); }
   BANCO.ocupado = true; BANCO.msg = ''; pintaDados();
   try {
-    const antes = C.dia(HOJE, -45), pri = C.dia(S.P.base, 1), desde = pri > antes ? pri : antes, { itens = [] } = await pede(s, '/pluggy/contas', {}), contas = itens.flatMap(i => (i.contas || []).map(c => c.id));
-    const { transacoes: tx = [] } = contas.length ? await pede(s, '/pluggy/transacoes', { desde: C.dia(desde, -1), contas }) : {}, novos = C.doBanco({ itens, tx, S, desde, hoje: HOJE }), visto = { ...S.P.visto }, ruins = [];
+    const antes = C.dia(HOJE, -45), pri = C.dia(S.P.base, 1), desde = pri > antes ? pri : antes, { itens = [] } = await pede(s, '/pluggy/contas', {});
+    const pega = async (de, cred) => { const contas = itens.flatMap(i => (i.contas || []).filter(c => (c.tipo === 'CREDIT') === cred).map(c => c.id)); return contas.length ? (await pede(s, '/pluggy/transacoes', { desde: de, contas })).transacoes || [] : []; };
+    // extrato da conta: seis meses na primeira vez; depois, 45 dias antes da última busca
+    const deC = S.movs?.length ? C.dia(C.hoje(new Date(S.bancoEm || 0)), -45) : C.dia(HOJE, -183), tb = await pega(deC, false), tx = [...await pega(C.dia(desde, -1), true), ...tb], novos = C.doBanco({ itens, tx, S, desde, hoje: HOJE }), visto = { ...S.P.visto }, ruins = [];
     for (const i of itens) {
-      const t = C.limpo([i.banco, ...(i.contas || []).map(c => c.nome)].join(' ')), k = /mercado ?pago/.test(t) ? 'mp' : /nubank|nu pagamentos|croma/.test(t) ? 'nubank' : null; if (!k) continue;
+      const k = C.qualBanco(i); if (!k) continue;
       if (i.erro || (i.status && !['UPDATED', 'UPDATING'].includes(i.status))) { ruins.push({ mp: 'Mercado Pago', nubank: 'Nubank' }[k]); continue; }
       const d = new Date(i.atualizadoEm || NaN); if (!isNaN(d)) { const x = C.hoje(d); if (x > (visto[k] || '')) visto[k] = x > HOJE ? HOJE : x; }
     }
-    const poe = () => { S.bancoEm = Date.now(); S.P.visto = visto; novos.forEach(x => x.n > 1 ? comGasto(S, x) : S.lanc.push(x)); }, n = novos.filter(l => !l.tipo).length;
+    const poe = () => { S.bancoEm = Date.now(); S.P.visto = visto; S.banco = C.comSaldos(S.banco, itens, HOJE); S.movs = C.comMovs(S.movs, { itens, tx: tb, desde: deC, ate: HOJE, cfg: S.cfg }); novos.forEach(x => x.n > 1 ? comGasto(S, x) : S.lanc.push(x)); }, n = novos.filter(l => !l.tipo).length;
     n ? muda(poe, `${n === 1 ? '1 gasto novo' : n + ' gastos novos'} do banco.`) : (poe(), grava(), tudo());
     BANCO.msg = ruins.length ? `${ruins.join(' e ')}: o banco pede nova autorização em meu.pluggy.ai.` : n ? '' : 'Nenhum gasto novo no banco.';
   } catch (e) { BANCO.msg = e.name === 'TypeError' ? 'O servidor do banco não respondeu.' : e.message; }

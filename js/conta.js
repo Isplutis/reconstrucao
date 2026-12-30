@@ -160,22 +160,80 @@ const Conta = (() => {
   }
 
   // ---------- banco (servidor do Pluggy) ----------
+  const qualBanco = it => { const t = limpo([it.banco, ...(it.contas || []).flatMap(c => [c.nome, c.apelido])].join(' ')); return /mercado ?pago/.test(t) ? 'mp' : /nubank|nu pagamentos|\bcroma\b/.test(t) ? 'nubank' : null; };
+  // Anota o saldo de cada conta no dia em que o banco o informou; o que está "rendendo" já vem dentro dele
+  function comSaldos(antes, itens, ate) {
+    const o = JSON.parse(JSON.stringify(antes || []));
+    for (const it of itens || []) {
+      const id = qualBanco(it), cs = (it.contas || []).filter(c => c.tipo !== 'CREDIT' && Number.isFinite(c.saldo)), d = new Date(it.atualizadoEm || NaN);
+      if (!id || !cs.length || isNaN(d) || it.erro) continue;
+      const dia = hoje(d) > ate ? ate : hoje(d), v = Math.round(soma(cs, c => c.saldo) * 100); let b = o.find(x => x.id === id); if (!b) o.push(b = { id, saldos: [] });
+      const s = b.saldos.find(x => x.id === dia); if (s) s.v = v; else b.saldos.push({ id: dia, v }); b.saldos.sort((x, y) => x.id.localeCompare(y.id));
+    }
+    return o;
+  }
+  const naConta = b => b?.some(x => x.saldos.length) ? soma(b, x => x.saldos.at(-1)?.v || 0) : null;
+  const nomeTx = (bruto, q) => apelido(bruto.split('|').pop().replace(/^(pix (enviado|recebido)|pagamento com pix|pagamento efetuado|pagamento de conta|compra no d[eé]bito|transfer[eê]ncia (enviada|recebida)( pelo pix)?)\s+(?=\S)/i, '').replace(/^[\d•*.\-/ ]{8,}/, '').replace(q ? q[0] : '\0', '').trim()).slice(0, 60) || 'Sem nome';
+  function tipoMov(d, c, cred, cfg) {
+    const tem = x => !!x && d.includes(x);
+    if (tem(cfg.eu)) return cred && /servicos/.test(d) ? 'trabalho' : 'propria';
+    if (/\b[rc]db\b|cofrinho|caixinha|dinheiro (reservado|retirado|guardado|resgatado)/.test(d) || /investment/.test(c)) return 'guardado';
+    if (/same person/.test(c) && !/saque/.test(d)) return 'propria';
+    if (tem(cfg.casa)) return 'casa'; if (cfg.fixas.some(([k]) => d.includes(k))) return 'fixa';
+    return cred && !/estorno|reembolso/.test(d) ? 'entrada' : 'gasto';
+  }
+  // Extrato da conta: tudo o que o banco mandou, com sinal. Troca a janela buscada inteira, porque um movimento pendente muda de id quando confirma
+  function comMovs(antes, { itens, tx, desde, ate, cfg }) {
+    const mapa = {}, cf = { eu: '', casa: '', fixas: [], ...cfg }, novos = new Map();
+    for (const it of itens || []) { const b = qualBanco(it); if (b && !it.erro) for (const c of it.contas || []) if (c.tipo !== 'CREDIT') mapa[c.id] = b; }
+    for (const t of tx || []) {
+      const b = mapa[t.conta], cred = t.tipo === 'CREDIT', d = limpo(t.descricao || ''), c = limpo(t.categoria || ''), v = Math.round(Math.abs(t.valor) * 100) * (cred ? 1 : -1); if (!b || !v || !(t.data >= desde) || t.data > ate) continue;
+      if (cred ? d === 'dinheiro reservado' : d === 'dinheiro retirado') continue; // o Mercado Pago repete o movimento visto do lado do cofrinho, com o sinal trocado
+      const k = !cred && (/credit card payment/.test(c) || /pagamento (de |da )?(fatura|cartao)/.test(d)) ? 'fatura' : /^rendimento/.test(d) ? 'rend' : tipoMov(d, c, cred, cf);
+      novos.set(t.id, { id: t.id, b, data: t.data, v, k: k === 'trabalho' ? 'entrada' : k, nome: { fatura: 'Pagamento de fatura', trabalho: 'Trabalho', propria: 'Entre contas próprias', casa: 'Contas da casa' }[k] || (k === 'fixa' ? cf.fixas.find(([x]) => d.includes(x))[1] : nomeTx(String(t.descricao || ''))) });
+    }
+    const veio = new Set([...novos.values()].map(x => x.b)); // banco que não mandou nada não apaga o que já havia
+    return [...(antes || []).filter(x => !novos.has(x.id) && !(veio.has(x.b) && x.data >= desde)), ...novos.values()].sort((x, y) => y.data.localeCompare(x.data));
+  }
+  // Anda do saldo de hoje para trás. Rendimento maior do que o saldo renderia num dia é do cofrinho e não passou pela conta
+  function trilha(S) {
+    const l = [], agora = {}, de = {}, furo = {};
+    for (const b of S.banco || []) {
+      const ms = (S.movs || []).filter(x => x.b === b.id).sort((x, y) => y.data.localeCompare(x.data)), u = b.saldos.at(-1); if (!u || !ms.length) continue; let s = agora[b.id] = u.v;
+      ms.forEach((x, i) => { if (i && ms[i - 1].data !== x.data && s < 0) furo[b.id] ||= x.data; if (x.k === 'rend' && x.v > Math.max(1, s * .0007)) return; l.push(x); s -= x.v; }); de[b.id] = ms.at(-1).data;
+    }
+    const em = (d, b) => soma(Object.keys(agora).filter(k => !b || k === b), k => agora[k] - soma(l.filter(x => x.b === k && x.data > d), x => x.v));
+    return { l: l.sort((x, y) => y.data.localeCompare(x.data)), em, de, furo };
+  }
+  // O mês na conta. por[k] tem sinal; com o extrato do banco, ini + tudo = fim. Sem ele, usa o que veio do CSV, sem saldo
+  function contaMes(S, m, b = '') {
+    const t = trilha(S), des = Object.entries(t.de).filter(([k]) => !b || k === b).map(x => x[1]).sort()[0], banco = !!des && m >= des.slice(0, 7), por = {};
+    const l = banco ? t.l.filter(x => (!b || x.b === b) && x.data.startsWith(m)) : (b === 'mp' ? [] : S.lanc).filter(x => x.meio === 'pix' && x.tipo !== 'interna' && x.data.startsWith(m)).map(x => ({ id: x.id, data: x.data, nome: x.nome, k: x.tipo || 'gasto', v: x.tipo === 'entrada' ? x.v : -x.v })).sort((x, y) => y.data.localeCompare(x.data));
+    for (const x of l) por[x.k] = (por[x.k] || 0) + x.v;
+    const p = k => por[k] || 0, entrou = p('entrada') + p('rend'), saiu = -(p('gasto') + p('casa') + p('fixa') + p('fatura'));
+    return { l, por, entrou, saiu, saldo: entrou - saiu, ...(banco ? { ini: t.em(m + '-00', b), fim: t.em(m + '-31', b), em: d => t.em(d, b), t } : {}) };
+  }
+  // Acha o gasto do app que corresponde a cada movimento, para abrir e editar a categoria
+  function ligar(l, lanc) {
+    const px = lanc.filter(x => x.meio === 'pix'), uso = new Set(), o = {}, dd = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5;
+    for (const serve of [(x, e) => e.id === 'b' + x.id || e.id === x.id, (x, e) => (e.tipo || 'gasto') === x.k && e.v === -x.v && dd(e.data, x.data) <= 3])
+      for (const x of l) { if (o[x.id]) continue; const e = px.filter(e => !uso.has(e.id) && serve(x, e)).sort((p, q) => dd(p.data, x.data) - dd(q.data, x.data))[0]; if (e) { uso.add(e.id); o[x.id] = e; } }
+    return o;
+  }
   // Devolve só o que é novo: movimento entre contas próprias, investimento e pagamento de fatura ficam de fora
   function doBanco({ itens, tx, S, desde, hoje }) {
-    const mapa = {}, cfg = { eu: '', casa: '', fixas: [], ...S.cfg }, tem = (d, x) => !!x && d.includes(x);
-    for (const it of itens || []) { const t = limpo([it.banco, ...(it.contas || []).flatMap(c => [c.nome, c.apelido])].join(' ')), b = /mercado ?pago/.test(t) ? 'mp' : /nubank|nu pagamentos|\bcroma\b/.test(t) ? 'nubank' : null; if (b) for (const c of it.contas || []) mapa[c.id] = c.tipo === 'CREDIT' ? b : 'pix'; }
+    const mapa = {}, cfg = { eu: '', casa: '', fixas: [], ...S.cfg };
+    for (const it of itens || []) { const b = qualBanco(it); if (b) for (const c of it.contas || []) mapa[c.id] = c.tipo === 'CREDIT' ? b : 'pix'; }
     const L = [], ign = new Set(S.ign || []);
     for (const t of tx || []) {
       const meio = mapa[t.conta], v = Math.round(Math.abs(t.valor) * 100), id = 'b' + t.id, data = t.data, cred = t.tipo === 'CREDIT'; if (!meio || !v || !(data >= desde) || data > hoje || ign.has(id)) continue;
       const bruto = String(t.descricao || ''), d = limpo(bruto), c = limpo(t.categoria || ''), q = /[\s-]*(?:parcela\s*)?(\d{1,2})\/(\d{1,2})$/i.exec(bruto), pa = t.parcela || (q && +q[2] > 1 ? { n: +q[1], total: +q[2] } : null);
       if (/credit card payment/.test(c) || /pagamento (de |da )?(fatura|cartao)|pagamento recebido/.test(d)) { if (meio === 'pix' && !cred) L.push({ id, data, nome: 'Pagamento de fatura', v, meio, cat: 'outros', tipo: 'fatura' }); continue; }
-      const nome = apelido(bruto.split('|').pop().replace(/^(pix enviado|pagamento com pix|pagamento efetuado|compra no d[eé]bito|transfer[eê]ncia (enviada|recebida)( pelo pix)?)\s+(?=\S)/i, '').replace(/^[\d•*.\-/ ]{8,}/, '').replace(q ? q[0] : '\0', '').trim()).slice(0, 60) || 'Sem nome', l = { id, data, nome, meio };
+      const nome = nomeTx(bruto, q), l = { id, data, nome, meio };
       if (meio !== 'pix') { if (pa && pa.n > 1) continue; const n = !cred && pa ? pa.total : 1; L.push({ ...l, v: cred ? -v : n > 1 ? Math.round((pa.totalValor || 0) * 100) || v * n : v, ...(n > 1 ? { n } : {}), ...classificar(nome, S.regras), man: true }); continue; }
-      if (tem(d, cfg.eu)) { if (cred && /servicos/.test(d)) L.push({ ...l, nome: 'Trabalho', v, cat: 'outros', tipo: 'entrada' }); continue; }
-      if (/\b[rc]db\b|cofrinho|caixinha|dinheiro (reservado|retirado|guardado|resgatado)/.test(d) || /investment/.test(c) || (/same person/.test(c) && !/saque/.test(d))) continue;
-      const fixa = cfg.fixas.find(([k]) => d.includes(k)), estorno = /estorno|reembolso/.test(d);
-      if (tem(d, cfg.casa)) L.push({ ...l, nome: 'Contas da casa', v: cred ? -v : v, cat: 'outros', tipo: 'casa' }); else if (fixa) L.push({ ...l, nome: fixa[1], v: cred ? -v : v, cat: 'outros', tipo: 'fixa' });
-      else if (cred && !estorno) L.push({ ...l, v, cat: 'outros', tipo: 'entrada' }); else L.push({ ...l, v: cred ? -v : v, ...classificar(nome, S.regras), man: true });
+      const k = tipoMov(d, c, cred, cfg); if (k === 'propria' || k === 'guardado') continue;
+      if (k === 'casa') L.push({ ...l, nome: 'Contas da casa', v: cred ? -v : v, cat: 'outros', tipo: k }); else if (k === 'fixa') L.push({ ...l, nome: cfg.fixas.find(([x]) => d.includes(x))[1], v: cred ? -v : v, cat: 'outros', tipo: k });
+      else if (k !== 'gasto') L.push({ ...l, ...(k === 'trabalho' ? { nome: 'Trabalho' } : {}), v, cat: 'outros', tipo: 'entrada' }); else L.push({ ...l, v: cred ? -v : v, ...classificar(nome, S.regras), man: true });
     }
     // o que já está no app (CSV, à mão ou busca anterior) explica um movimento, uma vez cada
     const porP = l => l.n > 1 ? Math.round(l.v / l.n) : l.v, dias = (a, b) => Math.abs(new Date(a) - new Date(b)) / 864e5, pares = [], uL = new Set(), uE = new Set();
@@ -189,14 +247,6 @@ const Conta = (() => {
     const l = lanc.filter(x => eGasto(x) && x.data >= de && x.data <= ate), cat = {}, dias = {};
     for (const x of l) { cat[x.cat] = (cat[x.cat] || 0) + x.v; dias[x.data] = (dias[x.data] || 0) + x.v; }
     return { l, cat, dias, total: soma(l, x => x.v) };
-  }
-
-  // ---------- conta: Pix e débito ----------
-  function movimento(lanc, m) {
-    const l = lanc.filter(x => x.meio === 'pix' && x.tipo !== 'interna' && x.data.startsWith(m)), ent = l.filter(x => x.tipo === 'entrada'), sai = l.filter(x => x.tipo !== 'entrada'), por = {};
-    for (const x of sai) { const k = x.tipo || 'gasto'; por[k] = (por[k] || 0) + x.v; }
-    const entrou = soma(ent, x => x.v), saiu = soma(sai, x => x.v);
-    return { l, por, entrou, saiu, saldo: entrou - saiu };
   }
 
   // ---------- cartão ----------
@@ -327,6 +377,6 @@ const Conta = (() => {
     }
     return o;
   }
-  return { VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, movimento, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
+  return { VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, qualBanco, comSaldos, naConta, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, comMovs, trilha, contaMes, ligar, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;
