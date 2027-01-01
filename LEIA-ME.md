@@ -7,7 +7,7 @@ App pessoal de finanças: cartão, diagnóstico, gastos, plano do ano, dívidas 
 ## Como o código se divide
 - `js/conta.js`: contas puras (dinheiro em centavos, mês `AAAA-MM`), importação, projeção, junção de dois aparelhos, leitura do banco.
 - `js/cofre.js`: senha, chave de recuperação, gravação cifrada. `js/nuvem.js`: Google Drive. `js/banco.js`: servidor do Pluggy.
-- `js/base.js`, `cartao.js`, `diag.js`, `cats.js`, `app.js`: telas. `js/entrada.js`: porta. `js/inicio.js`: partida e versão.
+- `js/base.js`, `cartao.js`, `diag.js`, `cats.js`, `empresa.js`, `app.js`: telas. `js/entrada.js`: porta. `js/inicio.js`: partida e versão.
 
 Sem etapa de montagem e sem bibliotecas: o que está na pasta é o que roda.
 

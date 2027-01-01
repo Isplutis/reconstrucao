@@ -356,6 +356,17 @@ const Conta = (() => {
     }
     return Q;
   }
+  // ---------- empresa (conta PJ) ----------
+  const EMP = { recebido: 'Recebido da Wise', imposto: 'Impostos', inss: 'INSS', mensal: 'Mensalidade da contabilidade', outro: 'Outra despesa', envio: 'Salário para a Nubank', sobra: 'Sobra para a Nubank', ini: 'Já estava na conta' }, CUSTOS = ['imposto', 'inss', 'mensal', 'outro'];
+  const entraEmp = x => x.k === 'recebido' || x.k === 'ini', recente = (a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id);
+  const ultimoEmp = (l, k) => l.filter(x => x.k === k).sort(recente)[0]?.v || 0;
+  function empresa(lista, ano, ate = ano + '-12-31') {
+    const l = lista.filter(x => x.data.startsWith(ano) && x.data <= ate).sort(recente), por = {}, meses = {};
+    for (const x of l) { por[x.k] = (por[x.k] || 0) + x.v; if (CUSTOS.includes(x.k)) { const m = meses[x.data.slice(0, 7)] ??= { custo: 0 }; m[x.k] = (m[x.k] || 0) + x.v; m.custo += x.v; } }
+    return { l, por, meses, recebido: por.recebido || 0, custo: soma(CUSTOS, k => por[k] || 0) };
+  }
+  // As três contas de todo mês: o que já foi pago ou, se falta, o último valor lançado
+  const empresaMes = (l, m) => ({ saldo: soma(l, x => entraEmp(x) ? x.v : -x.v), contas: ['mensal', 'inss', 'imposto'].map(k => ({ k, pago: soma(l.filter(x => x.k === k && x.data.startsWith(m)), x => x.v), v: ultimoEmp(l, k) })) });
   // ---------- para o jogo do Depois da Queda: só sim/não e datas, nunca valores ----------
   const VENC = { nubank: 8, mp: 4 }; // dia em que cada fatura vence
   function jogo(S, hoje) {
@@ -377,6 +388,6 @@ const Conta = (() => {
     }
     return o;
   }
-  return { VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, qualBanco, comSaldos, naConta, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, comMovs, trilha, contaMes, ligar, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
+  return { EMP, CUSTOS, entraEmp, ultimoEmp, empresa, empresaMes, VENC, jogo, CATS, CATPAD, FIXAS, usar, salvarCat, tirarCat, lojas, moverLojas, planoOriginal, voltarPlano, mescla, igual, hoje, doBanco, qualBanco, comSaldos, naConta, add, dif, dia, soma, limpo, chave, apelido, classificar, reais, importar, juntar, eGasto, resumo, comMovs, trilha, contaMes, ligar, valor, paga, parcelas, faturaDe, mes, guardadoHoje, devido, projetar, folego, metas, simular, fatDe, compra, PEQ, cartao, previsao, mudou };
 })();
 if (typeof module !== 'undefined') module.exports = Conta;

@@ -1,7 +1,7 @@
 // Telas Horizonte, Gastos, Dívidas e Guardado, janelas, ações e ligação dos eventos.
 // ---------- Horizonte ----------
 const T = {
-  resumo: () => tResumo(), cartao: () => tCartao(), conta: () => `${cabeca()}<div class="gd"><div><section id="saldo" class="alvo"></section><section id="mov"></section><section id="meses"></section></div><section id="movl"></section></div>`, diagnostico: () => tDiag(), simular: () => tSimular(), categorias: () => tCats(), dados: () => tDados(),
+  resumo: () => tResumo(), cartao: () => tCartao(), conta: () => `${cabeca()}<div class="gd"><div><section id="saldo" class="alvo"></section><section id="mov"></section><section id="meses"></section></div><section id="movl"></section></div>`, diagnostico: () => tDiag(), simular: () => tSimular(), empresa: () => tEmp(), categorias: () => tCats(), dados: () => tDados(),
   horizonte: () => `${cabeca()}<section class="alvo"><div class="nums" id="nums"></div><svg id="hz" role="img" aria-label="Guardado acima da linha e dívidas abaixo, mês a mês"></svg>${slider()}<div id="sim"></div></section>
     <div class="gd"><div><section id="mes"></section><section id="neste"></section></div><div><section id="vence"></section><section><details><summary>Ver os números do ano</summary><div id="tab"></div></details></section></div></div>`,
   gastos: () => `${cabeca()}<div class="gd"><section class="alvo"><div class="cab"><div class="abas">${[['semana', 'Semana'], ['mes', 'Mês']].map(([k, n]) => `<button data-a="per" data-v="${k}" aria-pressed="${U.per === k}">${n}</button>`).join('')}</div><div class="ord"><button data-a="ant" aria-label="Período anterior">←</button><button data-a="prox" aria-label="Próximo período">→</button></div></div><svg id="rit" role="img" aria-label="Gasto acumulado no período"></svg><small id="rl"></small></section><section id="rosc"></section>
@@ -235,9 +235,9 @@ function salvaGasto(ed) {
   const T = comGasto({ P: clone(S.P), lanc: clone(S.lanc) }, x), m = falaEfeito(x, T); muda(() => comGasto(S, x), m || 'Gasto lançado.');
 }
 const AC = {
-  ...AC_CARTAO, ...AC_CATS, ...AC_ENTRADA, ...AC_NUVEM, ...AC_ELO, ...AC_BANCO, pco(b) { U.pco = b.dataset.v; pDividas(); },
+  ...AC_CARTAO, ...AC_CATS, ...AC_ENTRADA, ...AC_NUVEM, ...AC_ELO, ...AC_BANCO, ...AC_EMP, pco(b) { U.pco = b.dataset.v; pDividas(); },
   desfazer() { if (desfaz) { S = JSON.parse(desfaz); desfaz = null; grava(); C.usar(S.cats, S.troca); tudo(); $('#toast').hidden = true; } },
-  gasto: () => gasto(), editar: b => gasto(S.lanc.find(l => l.id === b.dataset.v)), fechar: () => dlg.close(),
+  gasto: () => U.aba === 'empresa' ? AC.emp() : gasto(), editar: b => gasto(S.lanc.find(l => l.id === b.dataset.v)), fechar: () => dlg.close(),
   g(b) { G[b.dataset.c] = b.dataset.v; $$(`[data-a=g][data-c=${b.dataset.c}]`).forEach(x => x.setAttribute('aria-pressed', x === b)); if (b.dataset.c === 'cat') { G.toque = 1; delete G.sub; pSub(); } const n = $('#g-np'); if (n) n.hidden = G.meio === 'pix'; previa(); },
   gnova(b) { const t = b.dataset.c; pCat(t === 'cat'); pSub(t === 'sub'); $('#g-nova').focus(); },
   gcria() {
@@ -277,7 +277,7 @@ const AC = {
   },
   tiraconta(b) { dlg.close(); muda(() => S.P.contas.splice(+b.dataset.v, 1), 'Conta excluída.'); },
   reserva() { const m = HOJE.slice(0, 7) > S.P.ini ? HOJE.slice(0, 7) : S.P.ini; janela('Reserva para as contas da casa', campo('e-v', `Por mês, de ${nm(m)} em diante`, N(C.valor(S.P, 'casa', m))) + '<p class="mut">Muda o plano do ano inteiro.</p>', () => { const v = pega('e-v'); if (v === null || v < 0) return erro('Informe um valor.'); muda(() => { S.P.aj = S.P.aj.filter(a => a.k !== 'casa' || a.m < m); S.P.aj.push({ k: 'casa', m, so: false, v }); }, 'Reserva atualizada.'); }); },
-  outras() { janela('Mais', '<div class="grade">' + [['diagnostico', 'Diagnóstico'], ['dividas', 'Dívidas'], ['guardado', 'Guardado'], ['simular', 'Simular'], ['categorias', 'Categorias'], ['dados', 'Dados']].map(([k, n]) => `<button type="button" class="bt2" data-a="vaifecha" data-v="${k}">${n}</button>`).join('') + '</div>', null); },
+  outras() { janela('Mais', '<div class="grade">' + [['diagnostico', 'Diagnóstico'], ['dividas', 'Dívidas'], ['guardado', 'Guardado'], ['simular', 'Simular'], ['empresa', 'Empresa'], ['categorias', 'Categorias'], ['dados', 'Dados']].map(([k, n]) => `<button type="button" class="bt2" data-a="vaifecha" data-v="${k}">${n}</button>`).join('') + '</div>', null); },
   vaifecha(b) { dlg.close(); location.hash = b.dataset.v; },
   cm(b) { U.cm = b.dataset.v; pConta(); }, cf(b) { U.cf = b.dataset.v === U.cf ? '' : b.dataset.v; pConta(); }, cb(b) { U.cb = b.dataset.v; pConta(); },
   zera() { muda(() => C.voltarPlano(S), 'O plano voltou ao original.'); },
@@ -300,11 +300,11 @@ async function importa(arqs) {
 }
 
 // ---------- ligação ----------
-const P = { resumo: pResumo, cartao: pCartao, conta: pConta, diagnostico: pDiag, simular: pSimular, categorias: pCats, dados: pDados, horizonte: pHorizonte, gastos: pGastos, dividas: pDividas, guardado: pGuardado };
+const P = { resumo: pResumo, cartao: pCartao, conta: pConta, diagnostico: pDiag, simular: pSimular, empresa: pEmp, categorias: pCats, dados: pDados, horizonte: pHorizonte, gastos: pGastos, dividas: pDividas, guardado: pGuardado };
 function pintaAba() { if (S) P[U.aba](); }
 function tudo() { if (!S) return; pintaAba(); const q = filaRev().length, e = $('#q'); e.hidden = !q; e.textContent = q; const t = $('#tempo'); if (t) { t.value = U.i; t.setAttribute('aria-valuetext', quando(proj())); } }
 function vai(i) { U.i = Math.max(0, Math.min(proj().pts.length - 1, i)); tudo(); }
-function abrir(a) { if (!S) return; U.aba = T[a] ? a : 'resumo'; U.gs.clear(); U.gx = ''; $('#tela').innerHTML = T[U.aba](); $$('nav a').forEach(x => x.hash === '#' + U.aba ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')); $('#maisnav').classList.toggle('at', ['diagnostico', 'dividas', 'guardado', 'simular', 'categorias', 'dados'].includes(U.aba)); scrollTo(0, 0); tudo(); }
+function abrir(a) { if (!S) return; U.aba = T[a] ? a : 'resumo'; U.gs.clear(); U.gx = ''; $('#tela').innerHTML = T[U.aba](); $$('nav a').forEach(x => x.hash === '#' + U.aba ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')); $('#maisnav').classList.toggle('at', ['diagnostico', 'dividas', 'guardado', 'simular', 'empresa', 'categorias', 'dados'].includes(U.aba)); scrollTo(0, 0); tudo(); }
 addEventListener('hashchange', () => { if (location.hash === '#novo') return pedidoNovo(); const a = location.hash.slice(1); if (T[a] && a !== U.aba) abrir(a); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && AC[b.dataset.a]) AC[b.dataset.a](b); });
 document.addEventListener('input', e => { const t = e.target; if (t.id === 'tempo') vai(+t.value); else if (t.dataset.s) { U.sim[t.dataset.s] = t.value; pHorizonte(); } else if (t.id === 'busca') { U.busca = t.value; const p = periodo(); pLista(p, C.resumo(S.lanc, p.de, p.ate)); } else if (/^pa-/.test(t.id)) pPosso(); else if (/^g-/.test(t.id)) previa(); });
